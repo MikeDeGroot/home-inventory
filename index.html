@@ -18,6 +18,8 @@ h1{font-size:20px;margin:0;flex:1}
 .status{font-size:12px;color:var(--muted);margin-top:2px;white-space:pre-line}
 .status.dirty{color:var(--warn)}
 .status.busy{color:var(--accent);font-weight:600}
+.newer{margin-top:8px;padding:10px;border:1px solid var(--accent);border-radius:10px;background:var(--card);font-size:14px}
+.newer .row{margin-top:8px}
 button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:8px 12px;cursor:pointer}
 button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
 button.danger{color:var(--danger)}
@@ -83,6 +85,8 @@ footer{text-align:center;font-size:12px;color:var(--muted);padding:16px 16px 0}
   </div>
   <div id="status" class="status"></div>
   <button id="due-btn" class="duebtn" hidden></button>
+  <button id="watch-btn" class="duebtn" hidden>🔄 Resume watching folder</button>
+  <div id="newer" class="newer" hidden><div id="newer-msg"></div><div class="row"><button id="newer-load" class="primary">Load &amp; combine</button><button id="newer-ignore">Ignore</button></div></div>
   <div class="searchrow">
     <input id="q" type="search" placeholder="Search items, rooms, notes…">
     <button id="filter-btn">Filter</button>
@@ -101,6 +105,7 @@ footer{text-align:center;font-size:12px;color:var(--muted);padding:16px 16px 0}
   <button data-act="csv">Export spreadsheet (CSV)</button>
   <button data-act="print">Print / PDF report</button>
   <button data-act="ics">Add decision reminders to Calendar</button>
+  <button data-act="watch" id="watch-act" hidden>Watch folder for newer copies…</button>
   <button data-act="clear" class="danger">Start a new inventory</button>
 </div>
 <div id="summary" class="summary"></div>
@@ -169,7 +174,8 @@ footer{text-align:center;font-size:12px;color:var(--muted);padding:16px 16px 0}
 <script>
 const $ = s => document.querySelector(s);
 const FILE_NAME = 'home-inventory.json';
-let items = [], dirty = false, fileHandle = null, editing = null, draftPhotos = [], lastSaved = null, deleted = {}, lastSavedOn = '', loadedFrom = '', lastPicked = null;
+let items = [], dirty = false, fileHandle = null, editing = null, draftPhotos = [], lastSaved = null, deleted = {}, lastSavedOn = '', loadedFrom = '', lastPicked = null, dirHandle = null, watchSeen = {}, pendingNewer = [], watchTimer = null, hiddenAt = 0;
+const canWatch = !!window.showDirectoryPicker;
 function deviceName(){const u=navigator.userAgent;const d=(/iPad/.test(u)||(/Macintosh/.test(u)&&navigator.maxTouchPoints>1))?'iPad':/iPhone/.test(u)?'iPhone':/Android/.test(u)?'Android':/Mac/.test(u)?'Mac':/Windows/.test(u)?'Windows PC':'computer';const b=/Edg/.test(u)?'Edge':/CriOS|Chrome/.test(u)?'Chrome':/FxiOS|Firefox/.test(u)?'Firefox':/Safari/.test(u)?'Safari':'browser';return d+' '+b;}
 const fmtWhen=x=>new Date(x).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
 function fileName(){const d=new Date(),p=n=>String(n).padStart(2,'0');return `home-inventory ${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.json`;}
@@ -185,6 +191,8 @@ function updateStatus(){
   if(dirty){s.textContent='Unsaved changes — tap Save to update your data file';s.className='status dirty';$('#save-btn').hidden=false;}
   else{s.textContent=lastSaved?'Last saved '+fmtWhen(lastSaved)+(lastSavedOn?' on '+lastSavedOn:''):(items.length?'Not yet saved to a file':'Add your first item, then Save to a file in iCloud Drive');s.className='status';$('#save-btn').hidden=true;}
   if(loadedFrom)s.textContent+='\nFile: '+loadedFrom;
+  if(dirHandle&&$('#watch-btn').hidden)s.textContent+='\nWatching folder: '+dirHandle.name;
+  const wa=$('#watch-act');if(wa){wa.hidden=!canWatch;wa.textContent=dirHandle?'Stop watching folder':'Watch folder for newer copies…';}
 }
 function markDirty(){dirty=true;persist();}
 function markSaved(){dirty=false;lastSaved=new Date().toISOString();lastSavedOn=deviceName();persist();}
@@ -205,7 +213,7 @@ async function saveFile(forceNew){
   if(window.showSaveFilePicker){
     try{
       if(!fileHandle||forceNew)fileHandle=await showSaveFilePicker({suggestedName:fileName(),...((fileHandle||lastPicked)?{startIn:fileHandle||lastPicked}:{}),types:[{description:'Inventory data',accept:{'application/json':['.json']}}]});
-      const w=await fileHandle.createWritable();await w.write(data);await w.close();loadedFrom=fileHandle.name;lastPicked=fileHandle;idbSet('lastPicked',lastPicked);markSaved();return;
+      const w=await fileHandle.createWritable();await w.write(data);await w.close();try{const sf=await fileHandle.getFile();watchSeen[sf.name+'@'+sf.lastModified]=1;saveWatch();}catch(e){}loadedFrom=fileHandle.name;lastPicked=fileHandle;idbSet('lastPicked',lastPicked);markSaved();return;
     }catch(e){if(e.name==='AbortError')return;fileHandle=null;}
   }
   {const n=fileName();if(await shareOrDownload(data,n,'application/json')){loadedFrom=n;markSaved();}}
@@ -222,8 +230,9 @@ const stamp=it=>it.updated||it.created||'';
 async function progress(msg){const s=$('#status');s.textContent=msg;s.className='status busy';$('#save-btn').hidden=true;await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));}
 async function readFiles(fl){
   const mb=b=>(b/1048576).toFixed(1),total=fl.reduce((s,f)=>s+f.size,0);let done=0;const texts=[];
-  try{for(let i=0;i<fl.length;i++){await progress(`Reading file ${i+1} of ${fl.length} · ${mb(done)} of ${mb(total)} MB\n${fl[i].name}`);texts.push(await fl[i].text());done+=fl[i].size;}}
+  try{for(let i=0;i<fl.length;i++){await progress(`Reading file ${i+1} of ${fl.length} · ${mb(done)} of ${mb(total)} MB\n${fl[i].name}`);texts.push(await fl[i].text());done+=fl[i].size;watchSeen[fl[i].name+'@'+fl[i].lastModified]=1;}}
   catch(e){updateStatus();throw e;}
+  saveWatch();
   return texts;
 }
 function parseInv(txt){try{const d=JSON.parse(txt);const arr=Array.isArray(d)?d:d&&d.items;if(!Array.isArray(arr))return null;return {items:arr.filter(i=>i&&i.id),deleted:(d&&d.deleted)||{},saved:(d&&d.saved)||'',savedOn:(d&&d.savedOn)||''};}catch(e){return null;}}
@@ -359,6 +368,53 @@ function render(){
   $('#due-btn').hidden=!due;$('#due-btn').textContent=`⏰ ${due} decision${due>1?'s':''} due`;
   updateStatus();
 }
+/* ---------- watch a folder for newer copies (Chrome/Edge on computers) ---------- */
+function saveWatch(){idbSet('watch',{watchSeen});}
+const isInvName=n=>/\.json$/i.test(n)&&/inventory/i.test(n);
+function showNewer(msg,mode,btn){$('#newer-msg').textContent=msg;$('#newer-load').textContent=btn;$('#newer-load').dataset.mode=mode;$('#newer').hidden=false;}
+async function scanFolder(){
+  if(!dirHandle||document.hidden)return;
+  try{
+    if((await dirHandle.queryPermission({mode:'read'}))!=='granted'){$('#watch-btn').hidden=false;updateStatus();return;}
+    const found=[];
+    for await (const h of dirHandle.values()){
+      if(h.kind!=='file'||!isInvName(h.name))continue;
+      let f;try{f=await h.getFile();}catch(e){continue;}
+      if(watchSeen[f.name+'@'+f.lastModified])continue;
+      found.push(f);
+    }
+    found.sort((a,b)=>b.lastModified-a.lastModified);
+    pendingNewer=found;
+    if(found.length)showNewer(found.length===1?`Newer copy found: ${found[0].name} (saved ${fmtWhen(found[0].lastModified)})`:`${found.length} newer copies found — newest: ${found[0].name} (saved ${fmtWhen(found[0].lastModified)})`,'folder','Load & combine');
+    else if($('#newer-load').dataset.mode==='folder')$('#newer').hidden=true;
+  }catch(e){console.warn('Folder check failed',e);}
+}
+async function startWatch(h){
+  dirHandle=h;await idbSet('dirHandle',h);
+  $('#watch-btn').hidden=true;clearInterval(watchTimer);watchTimer=setInterval(scanFolder,60000);
+  updateStatus();scanFolder();
+}
+function stopWatch(){dirHandle=null;idbSet('dirHandle',null);clearInterval(watchTimer);$('#watch-btn').hidden=true;if($('#newer-load').dataset.mode==='folder')$('#newer').hidden=true;updateStatus();}
+async function initWatch(){
+  const w=await idbGet('watch');if(w&&w.watchSeen)watchSeen=w.watchSeen;
+  if(!canWatch)return;
+  const dh=await idbGet('dirHandle');if(!dh)return;
+  dirHandle=dh;
+  try{if((await dh.queryPermission({mode:'read'}))==='granted')startWatch(dh);else{$('#watch-btn').hidden=false;updateStatus();}}catch(e){dirHandle=null;}
+}
+$('#watch-btn').onclick=async()=>{try{if(dirHandle&&(await dirHandle.requestPermission({mode:'read'}))==='granted')startWatch(dirHandle);}catch(e){alert('Could not reconnect to the folder. Choose it again from the File menu.');stopWatch();}};
+$('#newer-load').onclick=async()=>{
+  const mode=$('#newer-load').dataset.mode;$('#newer').hidden=true;
+  if(mode==='open'){openFile();return;}
+  const fl=pendingNewer;pendingNewer=[];if(!fl.length)return;
+  try{const texts=await readFiles(fl);await mergeTexts(texts,null,fl.map(f=>f.name));}catch(e){alert('Could not read one of the files. If it’s still downloading from iCloud, try again in a minute.');}
+};
+$('#newer-ignore').onclick=()=>{if($('#newer-load').dataset.mode==='folder'){pendingNewer.forEach(f=>{watchSeen[f.name+'@'+f.lastModified]=1;});pendingNewer=[];saveWatch();}$('#newer').hidden=true;};
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){hiddenAt=Date.now();return;}
+  if(dirHandle){scanFolder();return;}
+  if(!canWatch&&items.length&&hiddenAt&&Date.now()-hiddenAt>30*60000)showNewer('Welcome back — another device may have saved a newer copy since you were last here.','open','Open / combine files…');
+});
 $('#due-btn').onclick=()=>{$('#f-when').value='due';$('#f-asof').hidden=true;$('#filters').hidden=false;render();};
 $('#list').addEventListener('click',e=>{const c=e.target.closest('.card');if(c)openSheet(items.find(i=>i.id===c.dataset.id));});
 ['#q','#f-room','#f-cat','#fit-w','#fit-d','#fit-h','#f-asof'].forEach(s=>$(s).addEventListener('input',render));
@@ -514,6 +570,7 @@ $('#menu').addEventListener('click',async e=>{
   if(a==='saveas')saveFile(true);
   if(a==='csv')exportCSV();
   if(a==='print')printReport();
+  if(a==='watch'){if(dirHandle){stopWatch();}else{try{const h=await showDirectoryPicker({id:'home-inventory',mode:'read',...(lastPicked?{startIn:lastPicked}:{})});startWatch(h);}catch(e){if(e.name!=='AbortError')alert('Could not watch that folder.');}}}
   if(a==='ics'){const td=todayISO();const list=items.filter(it=>it.reckoned&&it.reckoned>=td&&!(it.disposed&&it.disposed<=td));if(!list.length)alert('No upcoming reckoning dates to add.');else if(confirm(`Add ${list.length} reminder${list.length>1?'s':''} to your calendar?`))exportICS(list);}
   if(a==='clear'&&confirm(dirty?'You have unsaved changes. Start a new, empty inventory anyway?':'Start a new, empty inventory? (Your saved file is not affected.)')){items=[];deleted={};dirty=false;lastSaved=null;lastSavedOn='';loadedFrom='';fileHandle=null;await persist();render();}
 });
@@ -522,7 +579,7 @@ window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.return
 
 /* ---------- start ---------- */
 $('#cr-year').textContent=new Date().getFullYear();
-(async()=>{lastPicked=await idbGet('lastPicked')||null;const s=await idbGet('state');if(s){items=s.items||[];dirty=!!s.dirty;lastSaved=s.lastSaved||null;deleted=s.deleted||{};lastSavedOn=s.lastSavedOn||'';loadedFrom=s.loadedFrom||'';}render();})();
+(async()=>{lastPicked=await idbGet('lastPicked')||null;const s=await idbGet('state');if(s){items=s.items||[];dirty=!!s.dirty;lastSaved=s.lastSaved||null;deleted=s.deleted||{};lastSavedOn=s.lastSavedOn||'';loadedFrom=s.loadedFrom||'';}render();initWatch();})();
 </script>
 </body>
 </html>
