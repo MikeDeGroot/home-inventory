@@ -174,7 +174,7 @@ footer{text-align:center;font-size:12px;color:var(--muted);padding:16px 16px 0}
 <script>
 const $ = s => document.querySelector(s);
 const FILE_NAME = 'home-inventory.json';
-let items = [], dirty = false, fileHandle = null, editing = null, draftPhotos = [], lastSaved = null, deleted = {}, lastSavedOn = '', loadedFrom = '', lastPicked = null, dirHandle = null, watchSeen = {}, pendingNewer = [], watchTimer = null, hiddenAt = 0;
+let items = [], dirty = false, fileHandle = null, editing = null, draftPhotos = [], lastSaved = null, deleted = {}, lastSavedOn = '', loadedFrom = '', lastPicked = null, dirHandle = null, watchSeen = {}, pendingNewer = [], watchTimer = null, hiddenAt = 0, lastFileAction = '', lastFileAt = '';
 const canWatch = !!window.showDirectoryPicker;
 function deviceName(){const u=navigator.userAgent;const d=(/iPad/.test(u)||(/Macintosh/.test(u)&&navigator.maxTouchPoints>1))?'iPad':/iPhone/.test(u)?'iPhone':/Android/.test(u)?'Android':/Mac/.test(u)?'Mac':/Windows/.test(u)?'Windows PC':'computer';const b=/Edg/.test(u)?'Edge':/CriOS|Chrome/.test(u)?'Chrome':/FxiOS|Firefox/.test(u)?'Firefox':/Safari/.test(u)?'Safari':'browser';return d+' '+b;}
 const fmtWhen=x=>new Date(x).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
@@ -184,7 +184,7 @@ function fileName(){const d=new Date(),p=n=>String(n).padStart(2,'0');return `ho
 function idb(){return new Promise((res,rej)=>{const r=indexedDB.open('home-inventory',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 async function idbGet(k){try{const db=await idb();return await new Promise((res,rej)=>{const q=db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error);});}catch(e){return null;}}
 async function idbSet(k,v){try{const db=await idb();await new Promise((res,rej)=>{const tx=db.transaction('kv','readwrite');tx.objectStore('kv').put(v,k);tx.oncomplete=res;tx.onerror=()=>rej(tx.error);});}catch(e){console.warn(e);}}
-async function persist(){await idbSet('state',{items,dirty,lastSaved,deleted,lastSavedOn,loadedFrom});updateStatus();}
+async function persist(){await idbSet('state',{items,dirty,lastSaved,deleted,lastSavedOn,loadedFrom,lastFileAction,lastFileAt});updateStatus();}
 
 function updateStatus(){
   const s=$('#status');
@@ -195,7 +195,7 @@ function updateStatus(){
   const wa=$('#watch-act');if(wa){wa.hidden=!canWatch;wa.textContent=dirHandle?'Stop watching folder':'Watch folder for newer copies…';}
 }
 function markDirty(){dirty=true;persist();}
-function markSaved(){dirty=false;lastSaved=new Date().toISOString();lastSavedOn=deviceName();persist();}
+function markSaved(){dirty=false;lastSaved=new Date().toISOString();lastSavedOn=deviceName();lastFileAction='saved';lastFileAt=lastSaved;persist();}
 
 /* ---------- file save / open ---------- */
 function exportJSON(){return JSON.stringify({app:'home-inventory',version:2,saved:new Date().toISOString(),savedOn:deviceName(),items,deleted});}
@@ -262,6 +262,7 @@ async function mergeTexts(texts,handle,names=[]){
   dirty=!files.some(f=>sig(f)===sig(m));
   if(newest.saved){lastSaved=newest.saved;lastSavedOn=newest.savedOn||'';}
   fileHandle=(handle&&!dirty)?handle:null;
+  lastFileAction='opened';lastFileAt=new Date().toISOString();
   loadedFrom=(newest.name||'file')+(files.length>1?` (+${files.length-1} more)`:'');
   await persist();render();
   let msg=`Combined ${files.length} file${files.length>1?'s':''} → ${items.length} items.`;
@@ -411,10 +412,22 @@ $('#newer-load').onclick=async()=>{
 };
 $('#newer-ignore').onclick=()=>{if($('#newer-load').dataset.mode==='folder'){pendingNewer.forEach(f=>{watchSeen[f.name+'@'+f.lastModified]=1;});pendingNewer=[];saveWatch();}$('#newer').hidden=true;};
 document.addEventListener('visibilitychange',()=>{
-  if(document.hidden){hiddenAt=Date.now();return;}
-  if(dirHandle){scanFolder();return;}
-  if(!canWatch&&items.length&&hiddenAt&&Date.now()-hiddenAt>30*60000)showNewer('Welcome back — another device may have saved a newer copy since you were last here.','open','Open / combine files…');
+  if(document.hidden){hiddenAt=Date.now();markActive();return;}
+  if(dirHandle&&$('#watch-btn').hidden){scanFolder();return;}
+  checkWelcome(hiddenAt);
 });
+window.addEventListener('pagehide',()=>markActive());
+function markActive(){idbSet('lastActive',Date.now());}
+function checkWelcome(since){
+  if(!items.length||!since||Date.now()-since<30*60000)return;
+  if(dirHandle&&$('#watch-btn').hidden)return;
+  const at=lastFileAt||lastSaved,name=(loadedFrom||'').replace(/ \(\+\d+ more\)$/,'');
+  let m='Welcome back. ';
+  if(at)m+=`The last file ${lastFileAction==='opened'?'opened':'saved'} on this device${name?' was '+name:''} — ${fmtWhen(at)}.`;
+  else m+='No file has been opened or saved on this device yet.';
+  m+=' Another device may have saved a newer copy since then.';
+  showNewer(m,'open','Open / combine files…');
+}
 $('#due-btn').onclick=()=>{$('#f-when').value='due';$('#f-asof').hidden=true;$('#filters').hidden=false;render();};
 $('#list').addEventListener('click',e=>{const c=e.target.closest('.card');if(c)openSheet(items.find(i=>i.id===c.dataset.id));});
 ['#q','#f-room','#f-cat','#fit-w','#fit-d','#fit-h','#f-asof'].forEach(s=>$(s).addEventListener('input',render));
@@ -572,14 +585,14 @@ $('#menu').addEventListener('click',async e=>{
   if(a==='print')printReport();
   if(a==='watch'){if(dirHandle){stopWatch();}else{try{const h=await showDirectoryPicker({id:'home-inventory',mode:'read',...(lastPicked?{startIn:lastPicked}:{})});startWatch(h);}catch(e){if(e.name!=='AbortError')alert('Could not watch that folder.');}}}
   if(a==='ics'){const td=todayISO();const list=items.filter(it=>it.reckoned&&it.reckoned>=td&&!(it.disposed&&it.disposed<=td));if(!list.length)alert('No upcoming reckoning dates to add.');else if(confirm(`Add ${list.length} reminder${list.length>1?'s':''} to your calendar?`))exportICS(list);}
-  if(a==='clear'&&confirm(dirty?'You have unsaved changes. Start a new, empty inventory anyway?':'Start a new, empty inventory? (Your saved file is not affected.)')){items=[];deleted={};dirty=false;lastSaved=null;lastSavedOn='';loadedFrom='';fileHandle=null;await persist();render();}
+  if(a==='clear'&&confirm(dirty?'You have unsaved changes. Start a new, empty inventory anyway?':'Start a new, empty inventory? (Your saved file is not affected.)')){items=[];deleted={};dirty=false;lastSaved=null;lastSavedOn='';loadedFrom='';lastFileAction='';lastFileAt='';fileHandle=null;await persist();render();}
 });
 $('#save-btn').onclick=()=>saveFile(false);
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
 
 /* ---------- start ---------- */
 $('#cr-year').textContent=new Date().getFullYear();
-(async()=>{lastPicked=await idbGet('lastPicked')||null;const s=await idbGet('state');if(s){items=s.items||[];dirty=!!s.dirty;lastSaved=s.lastSaved||null;deleted=s.deleted||{};lastSavedOn=s.lastSavedOn||'';loadedFrom=s.loadedFrom||'';}render();initWatch();})();
+(async()=>{lastPicked=await idbGet('lastPicked')||null;const s=await idbGet('state');if(s){items=s.items||[];dirty=!!s.dirty;lastSaved=s.lastSaved||null;deleted=s.deleted||{};lastSavedOn=s.lastSavedOn||'';loadedFrom=s.loadedFrom||'';lastFileAction=s.lastFileAction||'';lastFileAt=s.lastFileAt||'';}render();await initWatch();checkWelcome(await idbGet('lastActive'));markActive();setInterval(()=>{if(!document.hidden)markActive();},60000);})();
 </script>
 </body>
 </html>
