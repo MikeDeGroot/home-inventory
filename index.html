@@ -64,6 +64,10 @@ main{padding:10px 16px;display:grid;gap:10px}
 #viewer .vbar{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 16px);display:flex;gap:10px;justify-content:center}
 #viewer .vbar button{min-width:120px}
 #report{display:none}
+.ro #add-btn,.ro #save-btn,.ro #delete-btn,.ro #done-btn,.ro .rw,.ro .ph button{display:none!important}
+.ro .sheet-body input,.ro .sheet-body textarea{background:transparent;border-color:transparent;padding-left:0}
+.ro .sheet-body ::placeholder{color:transparent}
+.robadge{font-size:12px;font-weight:600;color:var(--accent);border:1px solid var(--accent);border-radius:20px;padding:2px 8px}
 footer{text-align:center;font-size:12px;color:var(--muted);padding:16px 16px 0}
 @media print{
   header,main,footer,.fab,.sheet,.menu,.summary,#viewer{display:none!important}
@@ -82,6 +86,7 @@ footer{text-align:center;font-size:12px;color:var(--muted);padding:16px 16px 0}
 <header>
   <div class="top">
     <h1>Home Inventory</h1>
+    <span id="ro-badge" class="robadge" hidden>View only</span>
     <button id="save-btn" class="primary" hidden>Save</button>
     <button id="menu-btn" aria-label="Menu">File</button>
   </div>
@@ -104,13 +109,15 @@ footer{text-align:center;font-size:12px;color:var(--muted);padding:16px 16px 0}
 </header>
 <div id="menu" class="menu" hidden>
   <button data-act="open">Open / combine files…</button>
-  <button data-act="save">Save data file</button>
-  <button data-act="saveas">Save as new file…</button>
+  <button data-act="save" class="rw">Save data file</button>
+  <button data-act="saveas" class="rw">Save as new file…</button>
   <button data-act="csv">Export spreadsheet (CSV)</button>
   <button data-act="print">Print / PDF report</button>
   <button data-act="ics">Add decision reminders to Calendar</button>
   <button data-act="watch" id="watch-act" hidden>Watch folder for newer copies…</button>
-  <button data-act="clear" class="danger">Start a new inventory</button>
+  <button data-act="ro" id="ro-act">Switch to view only</button>
+  <button data-act="rolink">Share view-only link…</button>
+  <button data-act="clear" class="danger rw">Start a new inventory</button>
 </div>
 <div id="summary" class="summary"></div>
 <main id="list"></main>
@@ -126,23 +133,23 @@ footer{text-align:center;font-size:12px;color:var(--muted);padding:16px 16px 0}
   </div>
   <div class="sheet-body">
     <div id="photos" class="photos"></div>
-    <div class="row">
+    <div class="row rw">
       <button id="cam-btn">Take photo</button>
       <button id="lib-btn">From library</button>
     </div>
     <input type="file" id="cam" accept="image/*" capture="environment" hidden>
     <input type="file" id="lib" accept="image/*" multiple hidden>
 
-    <label for="f-dictation">Describe it <span class="hint">— tap the mic on your keyboard and talk</span></label>
+    <div class="rw"><label for="f-dictation">Describe it <span class="hint">— tap the mic on your keyboard and talk</span></label>
     <textarea id="f-dictation" rows="4" placeholder="Item number 12, walnut dresser, room primary bedroom, origin old house guest room, category furniture, 60 wide by 20 deep by 34 high, 120 pounds, worth 800, brand Room and Board, notes small scratch on top"></textarea>
     <button id="mic-btn" hidden style="margin-top:6px">Start dictation</button>
-    <div id="parsed" class="parsed"></div>
+    <div id="parsed" class="parsed"></div></div>
 
     <div style="display:grid;grid-template-columns:90px 1fr;gap:0 10px">
       <div><label for="f-num">Item #</label><input id="f-num" inputmode="numeric"></div>
       <div><label for="f-name">Item</label><input id="f-name"></div>
     </div>
-    <div class="parsed" style="color:var(--muted)">Item # is unique — write it on the box, tag or label to find this entry later</div>
+    <div class="parsed rw" style="color:var(--muted)">Item # is unique — write it on the box, tag or label to find this entry later</div>
     <div class="grid2">
       <div><label for="f-room">Location</label><input id="f-room2" list="dl-rooms"></div>
       <div><label for="f-origin2">Origin <span class="hint">— where it was before</span></label><input id="f-origin2" list="dl-origins"></div>
@@ -167,7 +174,7 @@ footer{text-align:center;font-size:12px;color:var(--muted);padding:16px 16px 0}
       <div><label for="f-disposed">Disposed</label><input id="f-disposed" type="date"></div>
       <div><label for="f-reckoned">Reckoning</label><input id="f-reckoned" type="date"></div>
     </div>
-    <div class="parsed" style="color:var(--muted)">Reckoning = date to decide keep or dispose · Blank Acquired = owned since the beginning · Blank Disposed = still owned</div>
+    <div class="parsed rw" style="color:var(--muted)">Reckoning = date to decide keep or dispose · Blank Acquired = owned since the beginning · Blank Disposed = still owned</div>
     <button id="cal-btn" style="margin-top:8px;width:100%">📅 Add reckoning reminder to Calendar</button>
     <label for="f-notes">Notes</label>
     <textarea id="f-notes" rows="3"></textarea>
@@ -185,6 +192,18 @@ const $ = s => document.querySelector(s);
 const FILE_NAME = 'home-inventory.json';
 let items = [], dirty = false, fileHandle = null, editing = null, draftPhotos = [], lastSaved = null, deleted = {}, lastSavedOn = '', loadedFrom = '', lastPicked = null, dirHandle = null, watchSeen = {}, pendingNewer = [], watchTimer = null, hiddenAt = 0, lastFileAction = '', lastFileAt = '';
 const canWatch = !!window.showDirectoryPicker;
+const roLocked=/(?:[?&]|^#?)view\b/i.test(location.search+' '+location.hash);
+let viewOnly=roLocked;
+function applyViewOnly(){
+  document.body.classList.toggle('ro',viewOnly);
+  $('#ro-badge').hidden=!viewOnly;
+  const a=$('#ro-act');a.hidden=roLocked;a.textContent=viewOnly?'Switch to editing':'Switch to view only';
+  document.querySelectorAll('.sheet-body input,.sheet-body textarea').forEach(el=>{if(el.type!=='file')el.readOnly=viewOnly;});
+  document.querySelectorAll('.sheet-body input[type=date]').forEach(el=>{el.disabled=viewOnly;});
+  $('#cancel-btn').textContent=viewOnly?'Close':'Cancel';
+  if(rec&&viewOnly)rec.stop();
+  updateStatus();
+}
 function deviceName(){const u=navigator.userAgent;const d=(/iPad/.test(u)||(/Macintosh/.test(u)&&navigator.maxTouchPoints>1))?'iPad':/iPhone/.test(u)?'iPhone':/Android/.test(u)?'Android':/Mac/.test(u)?'Mac':/Windows/.test(u)?'Windows PC':'computer';const b=/Edg/.test(u)?'Edge':/CriOS|Chrome/.test(u)?'Chrome':/FxiOS|Firefox/.test(u)?'Firefox':/Safari/.test(u)?'Safari':'browser';return d+' '+b;}
 const fmtWhen=x=>new Date(x).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
 function fileName(){const d=new Date(),p=n=>String(n).padStart(2,'0');return `home-inventory ${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.json`;}
@@ -197,8 +216,9 @@ async function persist(){await idbSet('state',{items,dirty,lastSaved,deleted,las
 
 function updateStatus(){
   const s=$('#status');
-  if(dirty){s.textContent='Unsaved changes — tap Save to update your data file';s.className='status dirty';$('#save-btn').hidden=false;}
+  if(dirty&&!viewOnly){s.textContent='Unsaved changes — tap Save to update your data file';s.className='status dirty';$('#save-btn').hidden=false;}
   else{s.textContent=lastSaved?'Last saved '+fmtWhen(lastSaved)+(lastSavedOn?' on '+lastSavedOn:''):(items.length?'Not yet saved to a file':'Add your first item, then Save to a file in iCloud Drive');s.className='status';$('#save-btn').hidden=true;}
+  if(viewOnly){s.textContent=(roLocked?'View-only link':'View only')+' — nothing can be changed or saved'+(lastSaved?' · last saved '+fmtWhen(lastSaved)+(lastSavedOn?' on '+lastSavedOn:''):'');s.className='status';$('#save-btn').hidden=true;}
   if(loadedFrom)s.textContent+='\nFile: '+loadedFrom;
   if(dirHandle&&$('#watch-btn').hidden)s.textContent+='\nWatching folder: '+dirHandle.name;
   const wa=$('#watch-act');if(wa){wa.hidden=!canWatch;wa.textContent=dirHandle?'Stop watching folder':'Watch folder for newer copies…';}
@@ -286,7 +306,7 @@ async function mergeTexts(texts,handle,names=[]){
   if(numbered)msg+=`\n${numbered} item${numbered>1?'s were':' was'} given a new Item #.`;
   {const dn=[...dupNums()];if(dn.length)msg+=`\n\n⚠️ Duplicate Item # (two devices picked the same number): ${dn.map(n=>'#'+n).join(', ')}. They’re shown in red — open one and change its number.`;}
   if(bad)msg+=`\n${bad} file${bad>1?'s were':' was'} skipped (not inventory data).`;
-  if(dirty)msg+='\n\nTap Save to write one up-to-date file. After that, you can delete the older copies.';
+  if(dirty&&!viewOnly)msg+='\n\nTap Save to write one up-to-date file. After that, you can delete the older copies.';
   alert(msg);
 }
 
@@ -527,7 +547,7 @@ function applyDictation(){
   const got=Object.keys(p).filter(k=>FIELDS[k]);
   $('#parsed').textContent=got.length?'Filled: '+got.map(k=>({w:'width',d:'depth',h:'height',num:'item #',room:'location'}[k]||k)).join(', '):'';
 }
-$('#f-dictation').addEventListener('input',()=>{clearTimeout(parseTimer);parseTimer=setTimeout(applyDictation,350);});
+$('#f-dictation').addEventListener('input',()=>{if(viewOnly)return;clearTimeout(parseTimer);parseTimer=setTimeout(applyDictation,350);});
 
 /* optional in-browser speech (where supported) */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
@@ -572,19 +592,20 @@ $('#lib').onchange=e=>addFiles(e.target.files);
 function openSheet(it){
   editing=it||null;
   draftPhotos=it?[...(it.photos||[])]:[];
-  $('#sheet-title').textContent=it?'Edit item':'New item';
+  $('#sheet-title').textContent=viewOnly?'Item':it?'Edit item':'New item';
   $('#f-dictation').value=it?.dictation||'';
   Object.entries(FIELDS).forEach(([k,s])=>{$(s).value=it?(it[k]??''):'';});
-  if(!it||numOf(it)==null)$('#f-num').value=nextNum();
+  if(!viewOnly&&(!it||numOf(it)==null))$('#f-num').value=nextNum();
   $('#parsed').textContent='';
   $('#delete-btn').hidden=!it;
   renderPhotos();
   $('#sheet').hidden=false;$('#sheet').scrollTop=0;
 }
 function closeSheet(){if(rec)rec.stop();$('#sheet').hidden=true;editing=null;draftPhotos=[];}
-$('#add-btn').onclick=()=>openSheet(null);
+$('#add-btn').onclick=()=>{if(!viewOnly)openSheet(null);};
 $('#cancel-btn').onclick=closeSheet;
 $('#done-btn').onclick=()=>{
+  if(viewOnly){closeSheet();return;}
   let nv=$('#f-num').value.trim().replace(/^#/,'');
   if(nv===''){nv=String(nextNum());$('#f-num').value=nv;}
   if(!/^\d+$/.test(nv)||+nv<1){alert('Item # must be a whole number (1, 2, 3…).');return;}
@@ -599,7 +620,7 @@ $('#done-btn').onclick=()=>{
   if(!editing)items.push(it);
   closeSheet();markDirty();render();
 };
-$('#delete-btn').onclick=()=>{if(editing&&confirm('Delete “'+(editing.name||'this item')+'”?')){deleted[editing.id]=new Date().toISOString();items=items.filter(i=>i!==editing);closeSheet();markDirty();render();}};
+$('#delete-btn').onclick=()=>{if(!viewOnly&&editing&&confirm('Delete “'+(editing.name||'this item')+'”?')){deleted[editing.id]=new Date().toISOString();items=items.filter(i=>i!==editing);closeSheet();markDirty();render();}};
 
 /* ---------- menu ---------- */
 $('#menu-btn').onclick=e=>{e.stopPropagation();$('#menu').hidden=!$('#menu').hidden;};
@@ -608,20 +629,27 @@ $('#menu').addEventListener('click',async e=>{
   const a=e.target.dataset.act;if(!a)return;
   $('#menu').hidden=true;
   if(a==='open')openFile();
+  if(viewOnly&&['save','saveas','clear'].includes(a))return;
   if(a==='save')saveFile(false);
   if(a==='saveas')saveFile(true);
+  if(a==='ro'&&!roLocked){viewOnly=!viewOnly;idbSet('viewOnly',viewOnly);applyViewOnly();render();}
+  if(a==='rolink'){
+    const url=location.origin+location.pathname+'?view';
+    if(!/^https?:/.test(location.protocol)||/claude\.ai|claudeusercontent|anthropic/.test(location.hostname)){alert('The view-only link works on your GitHub Pages copy of this app. Open the app there and use this menu item again.\n\nHere you can still use “Switch to view only”.');return;}
+    try{if(navigator.share&&/iPhone|iPad|Android/.test(navigator.userAgent)){await navigator.share({title:'Home Inventory (view only)',url});}else{await navigator.clipboard.writeText(url);alert('View-only link copied:\n'+url+'\n\nWhoever opens it still needs the data file — they open it from the File menu.');}}catch(e){if(e.name!=='AbortError')prompt('Copy this view-only link:',url);}
+  }
   if(a==='csv')exportCSV();
   if(a==='print')printReport();
   if(a==='watch'){if(dirHandle){stopWatch();}else{try{const h=await showDirectoryPicker({id:'home-inventory',mode:'read',...(lastPicked?{startIn:lastPicked}:{})});startWatch(h);}catch(e){if(e.name!=='AbortError')alert('Could not watch that folder.');}}}
   if(a==='ics'){const td=todayISO();const list=items.filter(it=>it.reckoned&&it.reckoned>=td&&!(it.disposed&&it.disposed<=td));if(!list.length)alert('No upcoming reckoning dates to add.');else if(confirm(`Add ${list.length} reminder${list.length>1?'s':''} to your calendar?`))exportICS(list);}
   if(a==='clear'&&confirm(dirty?'You have unsaved changes. Start a new, empty inventory anyway?':'Start a new, empty inventory? (Your saved file is not affected.)')){items=[];deleted={};dirty=false;lastSaved=null;lastSavedOn='';loadedFrom='';lastFileAction='';lastFileAt='';fileHandle=null;await persist();render();}
 });
-$('#save-btn').onclick=()=>saveFile(false);
-window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
+$('#save-btn').onclick=()=>{if(!viewOnly)saveFile(false);};
+window.addEventListener('beforeunload',e=>{if(dirty&&!viewOnly){e.preventDefault();e.returnValue='';}});
 
 /* ---------- start ---------- */
 $('#cr-year').textContent=new Date().getFullYear();
-(async()=>{lastPicked=await idbGet('lastPicked')||null;const s=await idbGet('state');if(s){items=s.items||[];dirty=!!s.dirty;lastSaved=s.lastSaved||null;deleted=s.deleted||{};lastSavedOn=s.lastSavedOn||'';loadedFrom=s.loadedFrom||'';lastFileAction=s.lastFileAction||'';lastFileAt=s.lastFileAt||'';}if(assignMissingNums()){dirty=true;await persist();}render();await initWatch();checkWelcome(await idbGet('lastActive'));markActive();setInterval(()=>{if(!document.hidden)markActive();},60000);})();
+(async()=>{if(!roLocked)viewOnly=!!(await idbGet('viewOnly'));applyViewOnly();lastPicked=await idbGet('lastPicked')||null;const s=await idbGet('state');if(s){items=s.items||[];dirty=!!s.dirty;lastSaved=s.lastSaved||null;deleted=s.deleted||{};lastSavedOn=s.lastSavedOn||'';loadedFrom=s.loadedFrom||'';lastFileAction=s.lastFileAction||'';lastFileAt=s.lastFileAt||'';}if(assignMissingNums()){dirty=true;await persist();}render();await initWatch();checkWelcome(await idbGet('lastActive'));markActive();setInterval(()=>{if(!document.hidden)markActive();},60000);})();
 </script>
 </body>
 </html>
