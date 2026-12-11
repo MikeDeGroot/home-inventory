@@ -38,6 +38,8 @@ main{padding:10px 16px;display:grid;gap:10px}
 .card{display:flex;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;cursor:pointer;align-items:center}
 .thumb{width:72px;height:72px;border-radius:10px;object-fit:cover;background:var(--line);flex:none;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:12px}
 .card h3{margin:0 0 2px;font-size:16px}
+.card .num{display:inline-block;min-width:28px;margin-right:6px;padding:0 6px;border-radius:6px;background:var(--accent);color:var(--accent-ink);font-size:13px;text-align:center}
+.card .num.dup{background:var(--danger)}
 .card .dims{font-size:14px}
 .card .meta{font-size:13px;color:var(--muted)}
 .empty{text-align:center;color:var(--muted);padding:40px 10px}
@@ -88,12 +90,14 @@ footer{text-align:center;font-size:12px;color:var(--muted);padding:16px 16px 0}
   <button id="watch-btn" class="duebtn" hidden>🔄 Resume watching folder</button>
   <div id="newer" class="newer" hidden><div id="newer-msg"></div><div class="row"><button id="newer-load" class="primary">Load &amp; combine</button><button id="newer-ignore">Ignore</button></div></div>
   <div class="searchrow">
-    <input id="q" type="search" placeholder="Search items, rooms, notes…">
+    <input id="q" type="search" placeholder="Search items, rooms, notes, #12…">
     <button id="filter-btn">Filter</button>
   </div>
   <div id="filters" class="filters" hidden>
     <select id="f-room"><option value="">All rooms</option></select>
     <select id="f-cat"><option value="">All categories</option></select>
+    <select id="f-origin"><option value="">All origins</option></select>
+    <select id="f-sort"><option value="room">Sort by room</option><option value="num">Sort by item #</option><option value="origin">Sort by origin</option></select>
     <div class="when"><select id="f-when"><option value="now">Owned now</option><option value="on">Owned on date…</option><option value="all">All, including disposed</option><option value="due">Decision due</option><option value="upcoming">Upcoming decisions</option></select><input id="f-asof" type="date" hidden></div>
     <div class="fit">Fits in (in): <input id="fit-w" inputmode="decimal" placeholder="W"><input id="fit-d" inputmode="decimal" placeholder="D"><input id="fit-h" inputmode="decimal" placeholder="H"></div>
   </div>
@@ -130,16 +134,20 @@ footer{text-align:center;font-size:12px;color:var(--muted);padding:16px 16px 0}
     <input type="file" id="lib" accept="image/*" multiple hidden>
 
     <label for="f-dictation">Describe it <span class="hint">— tap the mic on your keyboard and talk</span></label>
-    <textarea id="f-dictation" rows="4" placeholder="Walnut dresser, room primary bedroom, category furniture, 60 wide by 20 deep by 34 high, 120 pounds, worth 800, brand Room and Board, notes small scratch on top"></textarea>
+    <textarea id="f-dictation" rows="4" placeholder="Item number 12, walnut dresser, room primary bedroom, origin old house guest room, category furniture, 60 wide by 20 deep by 34 high, 120 pounds, worth 800, brand Room and Board, notes small scratch on top"></textarea>
     <button id="mic-btn" hidden style="margin-top:6px">Start dictation</button>
     <div id="parsed" class="parsed"></div>
 
-    <label for="f-name">Item</label>
-    <input id="f-name">
-    <div class="grid2">
-      <div><label for="f-room">Room</label><input id="f-room2" list="dl-rooms"></div>
-      <div><label for="f-category">Category</label><input id="f-category" list="dl-cats"></div>
+    <div style="display:grid;grid-template-columns:90px 1fr;gap:0 10px">
+      <div><label for="f-num">Item #</label><input id="f-num" inputmode="numeric"></div>
+      <div><label for="f-name">Item</label><input id="f-name"></div>
     </div>
+    <div class="parsed" style="color:var(--muted)">Item # is unique — write it on the box, tag or label to find this entry later</div>
+    <div class="grid2">
+      <div><label for="f-room">Location</label><input id="f-room2" list="dl-rooms"></div>
+      <div><label for="f-origin2">Origin <span class="hint">— where it was before</span></label><input id="f-origin2" list="dl-origins"></div>
+    </div>
+    <label for="f-category">Category</label><input id="f-category" list="dl-cats">
     <label>Size (inches) — width × depth × height</label>
     <div class="grid3">
       <input id="f-w" inputmode="decimal" placeholder="W">
@@ -169,6 +177,7 @@ footer{text-align:center;font-size:12px;color:var(--muted);padding:16px 16px 0}
 <div id="viewer" hidden><img alt=""><div class="vbar"><button id="v-copy" class="primary">Copy photo</button><button id="v-close">Close</button></div></div>
 <datalist id="dl-rooms"></datalist>
 <datalist id="dl-cats"></datalist>
+<datalist id="dl-origins"></datalist>
 <div id="report"></div>
 
 <script>
@@ -227,6 +236,10 @@ async function openFile(){
 }
 $('#open-input').addEventListener('change',async e=>{const fs=[...e.target.files];if(fs.length){const texts=await readFiles(fs);await mergeTexts(texts,null,fs.map(f=>f.name));}});
 const stamp=it=>it.updated||it.created||'';
+const numOf=it=>(it&&it.num!==''&&it.num!=null&&!isNaN(+it.num))?+it.num:null;
+function nextNum(){return items.reduce((m,i)=>Math.max(m,numOf(i)||0),0)+1;}
+function dupNums(){const c={};items.forEach(i=>{const n=numOf(i);if(n!=null)c[n]=(c[n]||0)+1;});return new Set(Object.keys(c).filter(k=>c[k]>1).map(Number));}
+function assignMissingNums(){const miss=items.filter(i=>numOf(i)==null).sort((a,b)=>(a.created||'').localeCompare(b.created||'')||a.id.localeCompare(b.id));if(!miss.length)return 0;let n=nextNum();miss.forEach(i=>{i.num=n++;});return miss.length;}
 async function progress(msg){const s=$('#status');s.textContent=msg;s.className='status busy';$('#save-btn').hidden=true;await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));}
 async function readFiles(fl){
   const mb=b=>(b/1048576).toFixed(1),total=fl.reduce((s,f)=>s+f.size,0);let done=0;const texts=[];
@@ -258,8 +271,9 @@ async function mergeTexts(texts,handle,names=[]){
   const keep=new Set(m.items.map(i=>i.id));
   const removed=[...before.keys()].filter(id=>!keep.has(id)).length;
   items=m.items;deleted=m.deleted;
+  const numbered=assignMissingNums();
   const newest=files.reduce((a,b)=>(b.saved>a.saved?b:a));
-  dirty=!files.some(f=>sig(f)===sig(m));
+  dirty=numbered>0||!files.some(f=>sig(f)===sig(m));
   if(newest.saved){lastSaved=newest.saved;lastSavedOn=newest.savedOn||'';}
   fileHandle=(handle&&!dirty)?handle:null;
   lastFileAction='opened';lastFileAt=new Date().toISOString();
@@ -269,6 +283,8 @@ async function mergeTexts(texts,handle,names=[]){
   const ch=[added&&`${added} new`,changed&&`${changed} updated`,removed&&`${removed} removed`].filter(Boolean);
   msg+=ch.length?' '+ch.join(', ')+'.':' No changes.';
   msg+='\n\nFiles:\n'+files.map(f=>(f===newest?'• ':'  ')+(f.name||'(unnamed)')).join('\n');
+  if(numbered)msg+=`\n${numbered} item${numbered>1?'s were':' was'} given a new Item #.`;
+  {const dn=[...dupNums()];if(dn.length)msg+=`\n\n⚠️ Duplicate Item # (two devices picked the same number): ${dn.map(n=>'#'+n).join(', ')}. They’re shown in red — open one and change its number.`;}
   if(bad)msg+=`\n${bad} file${bad>1?'s were':' was'} skipped (not inventory data).`;
   if(dirty)msg+='\n\nTap Save to write one up-to-date file. After that, you can delete the older copies.';
   alert(msg);
@@ -277,19 +293,19 @@ async function mergeTexts(texts,handle,names=[]){
 /* ---------- exports ---------- */
 const csvCell=v=>{v=v==null?'':String(v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};
 function exportCSV(){
-  const rows=[['Item','Room','Category','Brand/Model','Width (in)','Depth (in)','Height (in)','Weight (lb)','Value ($)','Purpose','Acquired','Disposed','Date of reckoning','Notes','Photos','Added']];
-  filtered().forEach(it=>rows.push([it.name,it.room,it.category,it.brand,it.w,it.d,it.h,it.weight,it.value,it.purpose,it.acquired,it.disposed,it.reckoned,it.notes,(it.photos||[]).length,(it.created||'').slice(0,10)]));
+  const rows=[['Item #','Item','Location','Origin','Category','Brand/Model','Width (in)','Depth (in)','Height (in)','Weight (lb)','Value ($)','Purpose','Acquired','Disposed','Date of reckoning','Notes','Photos','Added']];
+  filtered().forEach(it=>rows.push([it.num,it.name,it.room,it.origin,it.category,it.brand,it.w,it.d,it.h,it.weight,it.value,it.purpose,it.acquired,it.disposed,it.reckoned,it.notes,(it.photos||[]).length,(it.created||'').slice(0,10)]));
   shareOrDownload(rows.map(r=>r.map(csvCell).join(',')).join('\n'),'home-inventory.csv','text/csv');
 }
 function printReport(){
   const list=filtered();
   const total=list.reduce((s,it)=>s+(+it.value||0),0);
-  let html=`<h2>Home Inventory</h2><div>${new Date().toLocaleDateString()} · ${list.length} items${total?` · total value $${total.toLocaleString()}`:''}${describeFilter()}</div><div style="color:#666">© ${new Date().getFullYear()} Henri De Groot. All rights reserved.</div><br><table><thead><tr><th>Photo</th><th>Item</th><th>Category</th><th>W × D × H (in)</th><th>Weight</th><th>Value</th><th>Dates</th><th>Notes</th></tr></thead><tbody>`;
+  let html=`<h2>Home Inventory</h2><div>${new Date().toLocaleDateString()} · ${list.length} items${total?` · total value $${total.toLocaleString()}`:''}${describeFilter()}</div><div style="color:#666">© ${new Date().getFullYear()} Henri De Groot. All rights reserved.</div><br><table><thead><tr><th>#</th><th>Photo</th><th>Item</th><th>Category</th><th>W × D × H (in)</th><th>Weight</th><th>Value</th><th>Dates</th><th>Notes</th></tr></thead><tbody>`;
   let room=null;
   list.forEach(it=>{
-    if((it.room||'')!==room){room=it.room||'';html+=`<tr><td colspan="8" class="room">${esc(room||'No room')}</td></tr>`;}
+    if((it.room||'')!==room){room=it.room||'';html+=`<tr><td colspan="9" class="room">${esc(room||'No room')}</td></tr>`;}
     const p=(it.photos||[])[0];
-    html+=`<tr><td>${p?`<img src="${p}">`:''}${(it.photos||[]).length>1?`<div>+${it.photos.length-1} more</div>`:''}</td><td><b>${esc(it.name||'')}</b>${it.brand?'<br>'+esc(it.brand):''}</td><td>${esc(it.category||'')}</td><td>${dims(it)}</td><td>${it.weight?fmt(it.weight)+' lb':''}</td><td>${it.value?'$'+(+it.value).toLocaleString():''}</td><td>${[it.acquired&&'Acquired '+it.acquired,it.disposed&&'Disposed '+it.disposed,it.reckoned&&'Decide by '+it.reckoned].filter(Boolean).map(esc).join('<br>')}</td><td>${it.purpose?'<i>'+esc(it.purpose)+'</i>'+(it.notes?'<br>':''):''}${esc(it.notes||'')}</td></tr>`;
+    html+=`<tr><td><b>${esc(it.num??'')}</b></td><td>${p?`<img src="${p}">`:''}${(it.photos||[]).length>1?`<div>+${it.photos.length-1} more</div>`:''}</td><td><b>${esc(it.name||'')}</b>${it.brand?'<br>'+esc(it.brand):''}${it.origin?'<br>From: '+esc(it.origin):''}</td><td>${esc(it.category||'')}</td><td>${dims(it)}</td><td>${it.weight?fmt(it.weight)+' lb':''}</td><td>${it.value?'$'+(+it.value).toLocaleString():''}</td><td>${[it.acquired&&'Acquired '+it.acquired,it.disposed&&'Disposed '+it.disposed,it.reckoned&&'Decide by '+it.reckoned].filter(Boolean).map(esc).join('<br>')}</td><td>${it.purpose?'<i>'+esc(it.purpose)+'</i>'+(it.notes?'<br>':''):''}${esc(it.notes||'')}</td></tr>`;
   });
   $('#report').innerHTML=html+'</tbody></table>';
   setTimeout(()=>window.print(),100);
@@ -301,9 +317,9 @@ function exportICS(list){
   const now=new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d+/,'');
   const L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Home Inventory//EN','CALSCALE:GREGORIAN','METHOD:PUBLISH'];
   list.forEach(it=>{
-    const desc=[it.room&&'Room: '+it.room,it.category&&'Category: '+it.category,it.purpose&&'Purpose: '+it.purpose,dims(it)&&'Size: '+dims(it)+' in',it.value&&'Value: $'+(+it.value).toLocaleString(),it.acquired&&'Acquired: '+it.acquired,it.notes&&'Notes: '+it.notes].filter(Boolean).join('\n');
+    const desc=[it.room&&'Location: '+it.room,it.origin&&'Origin: '+it.origin,it.category&&'Category: '+it.category,it.purpose&&'Purpose: '+it.purpose,dims(it)&&'Size: '+dims(it)+' in',it.value&&'Value: $'+(+it.value).toLocaleString(),it.acquired&&'Acquired: '+it.acquired,it.notes&&'Notes: '+it.notes].filter(Boolean).join('\n');
     L.push('BEGIN:VEVENT','UID:'+(it.id||Date.now())+'-reckoning@home-inventory','DTSTAMP:'+now,'DTSTART;VALUE=DATE:'+ymd(it.reckoned),'DTEND;VALUE=DATE:'+next(it.reckoned),
-      icsFold('SUMMARY:'+icsText('Keep or dispose? '+(it.name||'Item'))),icsFold('DESCRIPTION:'+icsText(desc)),'TRANSP:TRANSPARENT',
+      icsFold('SUMMARY:'+icsText('Keep or dispose? '+(it.num?'#'+it.num+' ':'')+(it.name||'Item'))),icsFold('DESCRIPTION:'+icsText(desc)),'TRANSP:TRANSPARENT',
       'BEGIN:VALARM','ACTION:DISPLAY',icsFold('DESCRIPTION:'+icsText('Keep or dispose? '+(it.name||'Item'))),'TRIGGER:PT9H','END:VALARM','END:VEVENT');
   });
   L.push('END:VCALENDAR');
@@ -319,22 +335,25 @@ $('#cal-btn').onclick=()=>{
 };
 function todayISO(){const d=new Date(),p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;}
 function asOfLabel(){const w=$('#f-when').value;return w==='all'?'':w==='due'?' · decision due':w==='upcoming'?' · upcoming decisions':(w==='on'&&$('#f-asof').value)?' · owned on '+$('#f-asof').value:' · owned now';}
-function describeFilter(){const p=[];const ow=asOfLabel().replace(' · ','');if(ow)p.push(ow);if($('#f-room').value)p.push($('#f-room').value);if($('#f-cat').value)p.push($('#f-cat').value);if($('#q').value.trim())p.push('“'+$('#q').value.trim()+'”');return p.length?' · filtered: '+esc(p.join(', ')):'';}
+function describeFilter(){const p=[];const ow=asOfLabel().replace(' · ','');if(ow)p.push(ow);if($('#f-room').value)p.push($('#f-room').value);if($('#f-cat').value)p.push($('#f-cat').value);if($('#f-origin').value)p.push('from '+$('#f-origin').value);if($('#q').value.trim())p.push('“'+$('#q').value.trim()+'”');return p.length?' · filtered: '+esc(p.join(', ')):'';}
 
 /* ---------- list ---------- */
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmt=n=>(n===''||n==null||isNaN(+n))?'':String(Math.round(+n*100)/100);
 const dims=it=>[it.w,it.d,it.h].some(v=>v!==''&&v!=null)?[it.w,it.d,it.h].map(v=>fmt(v)||'–').join(' × '):'';
 function filtered(){
-  const q=$('#q').value.trim().toLowerCase(),room=$('#f-room').value,cat=$('#f-cat').value;
+  const q=$('#q').value.trim().toLowerCase(),room=$('#f-room').value,cat=$('#f-cat').value,origin=$('#f-origin').value,sort=$('#f-sort').value;
+  const qn=(q.match(/^(?:#|no\.?\s*|item\s*#?\s*)?(\d+)$/)||[])[1];
   const fw=+$('#fit-w').value||0,fd=+$('#fit-d').value||0,fh=+$('#fit-h').value||0;
   const when=$('#f-when').value,D=(when==='on'&&$('#f-asof').value)?$('#f-asof').value:todayISO();
   return items.filter(it=>{
     if(room&&(it.room||'')!==room)return false;
     if(cat&&(it.category||'')!==cat)return false;
+    if(origin&&(it.origin||'')!==origin)return false;
     if(when==='due'||when==='upcoming'){if(!it.reckoned||(it.disposed&&it.disposed<=D))return false;if(when==='due'&&it.reckoned>D)return false;}
     else if(when!=='all'){if(it.acquired&&it.acquired>D)return false;if(it.disposed&&it.disposed<=D)return false;}
-    if(q){const hay=[it.name,it.room,it.category,it.brand,it.purpose,it.notes,it.dictation].join(' ').toLowerCase();if(!q.split(/\s+/).every(w=>hay.includes(w)))return false;}
+    if(qn){if(numOf(it)!==+qn)return false;}
+    else if(q){const hay=['#'+(it.num??''),it.name,it.room,it.origin,it.category,it.brand,it.purpose,it.notes,it.dictation].join(' ').toLowerCase();if(!q.split(/\s+/).every(w=>hay.includes(w)))return false;}
     if(fw||fd||fh){
       const w=+it.w||0,d=+it.d||0,h=+it.h||0;
       if(!w&&!d&&!h)return false;
@@ -343,27 +362,28 @@ function filtered(){
       if(!(ok(w,d)||ok(d,w)))return false;
     }
     return true;
-  }).sort((a,b)=>((when==='due'||when==='upcoming')?(a.reckoned||'').localeCompare(b.reckoned||''):0)||(a.room||'').localeCompare(b.room||'')||(a.name||'').localeCompare(b.name||''));
+  }).sort((a,b)=>((when==='due'||when==='upcoming')?(a.reckoned||'').localeCompare(b.reckoned||''):0)||(sort==='num'?(numOf(a)??1e9)-(numOf(b)??1e9):sort==='origin'?(a.origin||'').localeCompare(b.origin||''):0)||(a.room||'').localeCompare(b.room||'')||(a.name||'').localeCompare(b.name||''));
 }
 const ROOMS=['Great room','Kitchen','Dining','Primary bedroom','Bedroom','Study','Garage','Patio','Storage'];
 const CATS=['Furniture','Electronics','Appliance','Art & decor','Lighting','Rug','Kitchenware','Tools','Outdoor','Other'];
 function refreshLists(){
   const uniq=k=>[...new Set(items.map(i=>i[k]).filter(Boolean))].sort();
   const setSel=(sel,vals,label)=>{const cur=sel.value;sel.innerHTML=`<option value="">${label}</option>`+vals.map(v=>`<option>${esc(v)}</option>`).join('');sel.value=vals.includes(cur)?cur:'';};
-  setSel($('#f-room'),uniq('room'),'All rooms');setSel($('#f-cat'),uniq('category'),'All categories');
+  setSel($('#f-room'),uniq('room'),'All rooms');setSel($('#f-cat'),uniq('category'),'All categories');setSel($('#f-origin'),uniq('origin'),'All origins');
   $('#dl-rooms').innerHTML=[...new Set([...uniq('room'),...ROOMS])].map(v=>`<option value="${esc(v)}">`).join('');
+  $('#dl-origins').innerHTML=[...new Set([...uniq('origin'),...uniq('room'),...ROOMS])].map(v=>`<option value="${esc(v)}">`).join('');
   $('#dl-cats').innerHTML=[...new Set([...uniq('category'),...CATS])].map(v=>`<option value="${esc(v)}">`).join('');
 }
 function render(){
   refreshLists();
-  const list=filtered();
+  const list=filtered(),dups=dupNums();
   const total=list.reduce((s,it)=>s+(+it.value||0),0);
   $('#summary').textContent=items.length?`${list.length} of ${items.length} items${total?` · $${total.toLocaleString()} value`:''}${asOfLabel()}`:'';
   $('#list').innerHTML=list.length?list.map(it=>{
     const p=(it.photos||[])[0];
-    const meta=[it.room,it.category,it.disposed&&'Disposed '+it.disposed].filter(Boolean).join(' · ');
+    const meta=[it.room,it.origin&&'from '+it.origin,it.category,it.disposed&&'Disposed '+it.disposed].filter(Boolean).join(' · ');
     const d=dims(it);
-    return `<div class="card" data-id="${it.id}">${p?`<img class="thumb" src="${p}" alt="">`:'<div class="thumb">No photo</div>'}<div><h3>${esc(it.name||'Untitled')}</h3>${d?`<div class="dims">${d} in</div>`:''}<div class="meta">${esc(meta)}${it.value?` · $${(+it.value).toLocaleString()}`:''}</div>${(it.reckoned&&!(it.disposed&&it.disposed<=todayISO()))?`<div class="meta ${it.reckoned<=todayISO()?'due':''}">Decide by ${esc(it.reckoned)}</div>`:''}</div></div>`;
+    return `<div class="card" data-id="${it.id}">${p?`<img class="thumb" src="${p}" alt="">`:'<div class="thumb">No photo</div>'}<div><h3>${numOf(it)!=null?`<span class="num${dups.has(numOf(it))?' dup':''}">#${numOf(it)}</span>`:''}${esc(it.name||'Untitled')}</h3>${d?`<div class="dims">${d} in</div>`:''}<div class="meta">${esc(meta)}${it.value?` · $${(+it.value).toLocaleString()}`:''}</div>${(it.reckoned&&!(it.disposed&&it.disposed<=todayISO()))?`<div class="meta ${it.reckoned<=todayISO()?'due':''}">Decide by ${esc(it.reckoned)}</div>`:''}</div></div>`;
   }).join(''):`<div class="empty">${items.length?'No items match.':'Tap “+ Add item” to photograph and describe your first item.'}</div>`;
   const td=todayISO(),due=items.filter(it=>it.reckoned&&it.reckoned<=td&&!(it.disposed&&it.disposed<=td)).length;
   $('#due-btn').hidden=!due;$('#due-btn').textContent=`⏰ ${due} decision${due>1?'s':''} due`;
@@ -430,7 +450,7 @@ function checkWelcome(since){
 }
 $('#due-btn').onclick=()=>{$('#f-when').value='due';$('#f-asof').hidden=true;$('#filters').hidden=false;render();};
 $('#list').addEventListener('click',e=>{const c=e.target.closest('.card');if(c)openSheet(items.find(i=>i.id===c.dataset.id));});
-['#q','#f-room','#f-cat','#fit-w','#fit-d','#fit-h','#f-asof'].forEach(s=>$(s).addEventListener('input',render));
+['#q','#f-room','#f-cat','#f-origin','#f-sort','#fit-w','#fit-d','#fit-h','#f-asof'].forEach(s=>$(s).addEventListener('input',render));
 $('#f-when').addEventListener('change',()=>{$('#f-asof').hidden=$('#f-when').value!=='on';render();});
 $('#filter-btn').onclick=()=>{$('#filters').hidden=!$('#filters').hidden;};
 
@@ -441,7 +461,7 @@ const NW=`(?:(?:${TENS})(?:[\\s-](?:one|two|three|four|five|six|seven|eight|nine
 function wordNum(s){const o=ONES.split('|'),t=TENS.split('|');s=s.toLowerCase().split(/[\s-]+/);let n=0;s.forEach(w=>{if(t.includes(w))n+=(t.indexOf(w)+2)*10;else if(o.includes(w))n+=o.indexOf(w);});return n;}
 function normalizeNums(t){
   t=t.replace(new RegExp(`\\b(${NW})\\b(?=\\s+(?:and a half\\s+)?(?:inches|inch|in\\b|feet|foot|ft|cm|centimeters?|wide|deep|high|tall|long|by|x|pounds?|lbs?|dollars?))`,'gi'),m=>wordNum(m));
-  t=t.replace(new RegExp(`\\b(by|x|width|depth|height|length|weight|weighs|value|worth|cost|paid)\\s+(?:is\\s+|of\\s+)?(${NW})\\b`,'gi'),(m,a,b)=>m.replace(b,wordNum(b)));
+  t=t.replace(new RegExp(`\\b(by|x|width|depth|height|length|weight|weighs|value|worth|cost|paid|number|#)\\s+(?:is\\s+|of\\s+)?(${NW})\\b`,'gi'),(m,a,b)=>m.replace(b,wordNum(b)));
   return t;
 }
 const N='(\\d+(?:\\.\\d+)?(?:\\s*(?:and\\s+)?(?:a\\s+half|1\\/2|½|3\\/4|three\\s+quarters|1\\/4|a\\s+quarter))?)';
@@ -458,6 +478,8 @@ function parseDictation(raw){
   if(nm){const n=raw.slice(nm.index+nm[0].length).trim();if(n)out.notes=cap(n);}
   let t=' '+normalizeNums(nm?raw.slice(0,nm.index):raw)+' ';
   const cut=(re,fn)=>{t=t.replace(re,(...a)=>{fn(a);return ' ; ';});};
+  // item number 12 / number 12 / #12
+  cut(/(?:\bitem\s+(?:number|#)|\bnumber|#)\s*(?:is\s*|:\s*)?(\d+)\b/gi,a=>{out.num=+a[1];});
   // 60 by 20 by 34 inches
   cut(new RegExp(N+U+'\\s*(?:by|x|×|\\*)\\s*'+N+U+'\\s*(?:by|x|×|\\*)\\s*'+N+U,'gi'),a=>{const u=a[6]||a[4]||a[2];out.w=inches(a[1],a[2]||u);out.d=inches(a[3],a[4]||u);out.h=inches(a[5],a[6]||u);});
   // 8 by 10 feet (rugs, tabletops) → width × depth
@@ -478,7 +500,7 @@ function parseDictation(raw){
   // tidy connectors left between removed measurements ("; by ;")
   for(let i=0;i<3;i++)t=t.replace(/;\s*(?:by|x|×|and|,)\s*(?=;)/gi,'; ');
   // labelled text fields
-  const LBL=/\b(name|item|location|category|brand|room|model|type|purpose)\b(\s*(?:is|:|-)\s*|\s+)/gi;
+  const LBL=/\b(name|item|location|origin|category|brand|room|model|type|purpose)\b(\s*(?:is|:|-)\s*|\s+)/gi;
   const marks=[];let m;
   while((m=LBL.exec(t))){
     const w=m[1].toLowerCase();
@@ -488,22 +510,22 @@ function parseDictation(raw){
     }
     marks.push({w,start:m.index,end:m.index+m[0].length});
   }
-  const map={name:'name',item:'name',location:'room',room:'room',category:'category',type:'category',brand:'brand',model:'model',purpose:'purpose'};
+  const map={origin:'origin',name:'name',item:'name',location:'room',room:'room',category:'category',type:'category',brand:'brand',model:'model',purpose:'purpose'};
   marks.forEach((mk,i)=>{const seg=clean(t.slice(mk.end,marks[i+1]?marks[i+1].start:t.length));if(seg&&/[a-z]/i.test(seg))out[map[mk.w]]=seg;});
   const pre=clean(t.slice(0,marks.length?marks[0].start:t.length));
   if(!out.name&&pre&&/[a-z]/i.test(pre)&&pre.length<80)out.name=pre;
   if(out.model){out.brand=[out.brand,out.model].filter(Boolean).join(' ');delete out.model;}
-  ['name','room','category'].forEach(k=>{if(out[k])out[k]=cap(out[k]);});
+  ['name','room','origin','category'].forEach(k=>{if(out[k])out[k]=cap(out[k]);});
   return out;
 }
 
-const FIELDS={name:'#f-name',room:'#f-room2',category:'#f-category',brand:'#f-brand',purpose:'#f-purpose',acquired:'#f-acquired',disposed:'#f-disposed',reckoned:'#f-reckoned',w:'#f-w',d:'#f-d',h:'#f-h',weight:'#f-weight',value:'#f-value',notes:'#f-notes'};
+const FIELDS={num:'#f-num',name:'#f-name',origin:'#f-origin2',room:'#f-room2',category:'#f-category',brand:'#f-brand',purpose:'#f-purpose',acquired:'#f-acquired',disposed:'#f-disposed',reckoned:'#f-reckoned',w:'#f-w',d:'#f-d',h:'#f-h',weight:'#f-weight',value:'#f-value',notes:'#f-notes'};
 let parseTimer;
 function applyDictation(){
   const p=parseDictation($('#f-dictation').value);
   Object.entries(p).forEach(([k,v])=>{if(FIELDS[k])$(FIELDS[k]).value=v;});
   const got=Object.keys(p).filter(k=>FIELDS[k]);
-  $('#parsed').textContent=got.length?'Filled: '+got.map(k=>({w:'width',d:'depth',h:'height'}[k]||k)).join(', '):'';
+  $('#parsed').textContent=got.length?'Filled: '+got.map(k=>({w:'width',d:'depth',h:'height',num:'item #',room:'location'}[k]||k)).join(', '):'';
 }
 $('#f-dictation').addEventListener('input',()=>{clearTimeout(parseTimer);parseTimer=setTimeout(applyDictation,350);});
 
@@ -553,6 +575,7 @@ function openSheet(it){
   $('#sheet-title').textContent=it?'Edit item':'New item';
   $('#f-dictation').value=it?.dictation||'';
   Object.entries(FIELDS).forEach(([k,s])=>{$(s).value=it?(it[k]??''):'';});
+  if(!it||numOf(it)==null)$('#f-num').value=nextNum();
   $('#parsed').textContent='';
   $('#delete-btn').hidden=!it;
   renderPhotos();
@@ -562,8 +585,14 @@ function closeSheet(){if(rec)rec.stop();$('#sheet').hidden=true;editing=null;dra
 $('#add-btn').onclick=()=>openSheet(null);
 $('#cancel-btn').onclick=closeSheet;
 $('#done-btn').onclick=()=>{
+  let nv=$('#f-num').value.trim().replace(/^#/,'');
+  if(nv===''){nv=String(nextNum());$('#f-num').value=nv;}
+  if(!/^\d+$/.test(nv)||+nv<1){alert('Item # must be a whole number (1, 2, 3…).');return;}
+  const clash=items.find(i=>i!==editing&&numOf(i)===+nv);
+  if(clash){alert(`#${nv} is already used by “${clash.name||'another item'}”. Next free number is ${nextNum()}.`);return;}
+  $('#f-num').value=nv;
   const it=editing||{id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),created:new Date().toISOString()};
-  Object.entries(FIELDS).forEach(([k,s])=>{const v=$(s).value.trim();it[k]=['w','d','h','weight','value'].includes(k)?(v===''||isNaN(+v)?'':+v):v;});
+  Object.entries(FIELDS).forEach(([k,s])=>{const v=$(s).value.trim();it[k]=['num','w','d','h','weight','value'].includes(k)?(v===''||isNaN(+v)?'':+v):v;});
   it.dictation=$('#f-dictation').value.trim();
   it.photos=draftPhotos;it.updated=new Date().toISOString();
   if(!it.name&&!it.photos.length&&!it.dictation){closeSheet();return;}
@@ -592,7 +621,7 @@ window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.return
 
 /* ---------- start ---------- */
 $('#cr-year').textContent=new Date().getFullYear();
-(async()=>{lastPicked=await idbGet('lastPicked')||null;const s=await idbGet('state');if(s){items=s.items||[];dirty=!!s.dirty;lastSaved=s.lastSaved||null;deleted=s.deleted||{};lastSavedOn=s.lastSavedOn||'';loadedFrom=s.loadedFrom||'';lastFileAction=s.lastFileAction||'';lastFileAt=s.lastFileAt||'';}render();await initWatch();checkWelcome(await idbGet('lastActive'));markActive();setInterval(()=>{if(!document.hidden)markActive();},60000);})();
+(async()=>{lastPicked=await idbGet('lastPicked')||null;const s=await idbGet('state');if(s){items=s.items||[];dirty=!!s.dirty;lastSaved=s.lastSaved||null;deleted=s.deleted||{};lastSavedOn=s.lastSavedOn||'';loadedFrom=s.loadedFrom||'';lastFileAction=s.lastFileAction||'';lastFileAt=s.lastFileAt||'';}if(assignMissingNums()){dirty=true;await persist();}render();await initWatch();checkWelcome(await idbGet('lastActive'));markActive();setInterval(()=>{if(!document.hidden)markActive();},60000);})();
 </script>
 </body>
 </html>
