@@ -20,6 +20,9 @@ Everything runs in the browser. There is no server and no account; your data nev
    The fields below fill in automatically. Check them and fix anything by hand.
 4. Tap **Done**.
 
+### Name the list
+Each data file is one list — e.g. *Home Inventory*, *Books*, *Albums*. Tap the title at the top (or **File → Rename list…**) to rename it any time; **File → Start a new inventory** asks for a name. The name is stored in the data file, so every device shows it, and it's used for the page title, saved file names (`Books inventory 2026-12-15 064200.json`), the CSV, the printed report and calendar files. Files saved before list names existed open as *Home Inventory*.
+
 ### Fields
 | Field | Notes |
 |---|---|
@@ -40,10 +43,11 @@ Everything runs in the browser. There is no server and no account; your data nev
 - **Sort** by location, Item # or origin.
 
 ### Save and sync between devices
-- Tap **Save** (or File → Save data file). Each save makes a new timestamped file, e.g. `home-inventory 2026-12-10 204512.json`. Save it to an iCloud Drive folder.
+- Tap **Save** (or File → Save data file). Each save makes a new timestamped file named after the list, e.g. `Home Inventory 2026-12-15 204512.json` ("inventory" is always in the name so folder-watching finds it). Save it to an iCloud Drive folder.
 - On another device, **File → Open / combine files…** and pick one or more saved files. The app merges them: for each item the most recently edited version wins, and deletions carry over. After combining, Save once and you can delete the older copies.
 - On Chrome/Edge on a computer, **Watch folder for newer copies…** checks that folder every minute and offers to combine new files.
 - Elsewhere, if you return after 30+ minutes, the app reminds you which file you last opened or saved, in case another device has saved a newer one.
+- If you open a file from a **different list** (e.g. *Albums* while *Books* is open), the app asks whether to switch to that list or combine its items into the open one. Copies of the same list never trigger this, even if it was renamed in between.
 - If two devices give the same Item # to different items before combining, those numbers turn **red** and the combine message lists them — open one and renumber it.
 
 Unsaved changes are kept on the device (in browser storage) until you save, so closing the tab doesn't lose them — but they aren't on your other devices until you save and combine.
@@ -75,6 +79,10 @@ Data file format: see `REQUIREMENTS.md` → *Data model*.
 ---
 
 ## Changes
+
+**2026-12-15**
+- **List name**: rename any time by tapping the title or File → Rename list…; asked for when starting a new inventory. Stored in the data file and used in the page title, file names, CSV, report and calendar files.
+- Opening a file from a different list asks whether to switch lists or combine.
 
 **2026-12-10**
 - View-only mode: File menu switch (remembered per device) and an always-read-only `?view` link.

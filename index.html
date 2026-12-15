@@ -14,7 +14,8 @@
 body{margin:0;font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:110px}
 header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(env(safe-area-inset-top) + 10px) 16px 10px;border-bottom:1px solid var(--line)}
 .top{display:flex;align-items:center;gap:8px}
-h1{font-size:20px;margin:0;flex:1}
+h1{font-size:20px;margin:0;flex:1;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ro h1{cursor:default}
 .status{font-size:12px;color:var(--muted);margin-top:2px;white-space:pre-line}
 .status.dirty{color:var(--warn)}
 .status.busy{color:var(--accent);font-weight:600}
@@ -85,7 +86,7 @@ footer{text-align:center;font-size:12px;color:var(--muted);padding:16px 16px 0}
 <body>
 <header>
   <div class="top">
-    <h1>Home Inventory</h1>
+    <h1 id="list-name" title="Tap to rename this list">Home Inventory</h1>
     <span id="ro-badge" class="robadge" hidden>View only</span>
     <button id="save-btn" class="primary" hidden>Save</button>
     <button id="menu-btn" aria-label="Menu">File</button>
@@ -117,6 +118,7 @@ footer{text-align:center;font-size:12px;color:var(--muted);padding:16px 16px 0}
   <button data-act="watch" id="watch-act" hidden>Watch folder for newer copies…</button>
   <button data-act="ro" id="ro-act">Switch to view only</button>
   <button data-act="rolink">Share view-only link…</button>
+  <button data-act="rename" class="rw">Rename list…</button>
   <button data-act="clear" class="danger rw">Start a new inventory</button>
 </div>
 <div id="summary" class="summary"></div>
@@ -191,6 +193,12 @@ footer{text-align:center;font-size:12px;color:var(--muted);padding:16px 16px 0}
 const $ = s => document.querySelector(s);
 const FILE_NAME = 'home-inventory.json';
 let items = [], dirty = false, fileHandle = null, editing = null, draftPhotos = [], lastSaved = null, deleted = {}, lastSavedOn = '', loadedFrom = '', lastPicked = null, dirHandle = null, watchSeen = {}, pendingNewer = [], watchTimer = null, hiddenAt = 0, lastFileAction = '', lastFileAt = '';
+let listName='', listId='', listNameAt='';
+const DEFAULT_NAME='Home Inventory';
+const curName=()=>listName||DEFAULT_NAME;
+const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+function fileBase(){let n=curName().replace(/[^\p{L}\p{N} ._-]+/gu,' ').replace(/\s+/g,' ').trim()||DEFAULT_NAME;if(!/inventory/i.test(n))n+=' inventory';return n;}
+function showName(){$('#list-name').textContent=curName();document.title=curName();}
 const canWatch = !!window.showDirectoryPicker;
 const roLocked=/(?:[?&]|^#?)view\b/i.test(location.search+' '+location.hash);
 let viewOnly=roLocked;
@@ -206,13 +214,13 @@ function applyViewOnly(){
 }
 function deviceName(){const u=navigator.userAgent;const d=(/iPad/.test(u)||(/Macintosh/.test(u)&&navigator.maxTouchPoints>1))?'iPad':/iPhone/.test(u)?'iPhone':/Android/.test(u)?'Android':/Mac/.test(u)?'Mac':/Windows/.test(u)?'Windows PC':'computer';const b=/Edg/.test(u)?'Edge':/CriOS|Chrome/.test(u)?'Chrome':/FxiOS|Firefox/.test(u)?'Firefox':/Safari/.test(u)?'Safari':'browser';return d+' '+b;}
 const fmtWhen=x=>new Date(x).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
-function fileName(){const d=new Date(),p=n=>String(n).padStart(2,'0');return `home-inventory ${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.json`;}
+function fileName(){const d=new Date(),p=n=>String(n).padStart(2,'0');return `${fileBase()} ${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.json`;}
 
 /* ---------- local working copy (IndexedDB) ---------- */
 function idb(){return new Promise((res,rej)=>{const r=indexedDB.open('home-inventory',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 async function idbGet(k){try{const db=await idb();return await new Promise((res,rej)=>{const q=db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error);});}catch(e){return null;}}
 async function idbSet(k,v){try{const db=await idb();await new Promise((res,rej)=>{const tx=db.transaction('kv','readwrite');tx.objectStore('kv').put(v,k);tx.oncomplete=res;tx.onerror=()=>rej(tx.error);});}catch(e){console.warn(e);}}
-async function persist(){await idbSet('state',{items,dirty,lastSaved,deleted,lastSavedOn,loadedFrom,lastFileAction,lastFileAt});updateStatus();}
+async function persist(){await idbSet('state',{items,dirty,lastSaved,deleted,lastSavedOn,loadedFrom,lastFileAction,lastFileAt,listName,listId,listNameAt});updateStatus();}
 
 function updateStatus(){
   const s=$('#status');
@@ -227,7 +235,7 @@ function markDirty(){dirty=true;persist();}
 function markSaved(){dirty=false;lastSaved=new Date().toISOString();lastSavedOn=deviceName();lastFileAction='saved';lastFileAt=lastSaved;persist();}
 
 /* ---------- file save / open ---------- */
-function exportJSON(){return JSON.stringify({app:'home-inventory',version:2,saved:new Date().toISOString(),savedOn:deviceName(),items,deleted});}
+function exportJSON(){return JSON.stringify({app:'home-inventory',version:2,saved:new Date().toISOString(),savedOn:deviceName(),listName:curName(),listId,listNameAt,items,deleted});}
 function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},2000);}
 async function shareOrDownload(data,name,type){
   const file=new File([data],name,{type});
@@ -268,7 +276,7 @@ async function readFiles(fl){
   saveWatch();
   return texts;
 }
-function parseInv(txt){try{const d=JSON.parse(txt);const arr=Array.isArray(d)?d:d&&d.items;if(!Array.isArray(arr))return null;return {items:arr.filter(i=>i&&i.id),deleted:(d&&d.deleted)||{},saved:(d&&d.saved)||'',savedOn:(d&&d.savedOn)||''};}catch(e){return null;}}
+function parseInv(txt){try{const d=JSON.parse(txt);const arr=Array.isArray(d)?d:d&&d.items;if(!Array.isArray(arr))return null;return {items:arr.filter(i=>i&&i.id),deleted:(d&&d.deleted)||{},saved:(d&&d.saved)||'',savedOn:(d&&d.savedOn)||'',listName:(d&&typeof d.listName==='string'&&d.listName.trim())||'',listId:(d&&d.listId)||'',listNameAt:(d&&d.listNameAt)||''};}catch(e){return null;}}
 function mergeSets(sets){
   const best=new Map(),del={};
   sets.forEach(s=>{
@@ -284,6 +292,25 @@ async function mergeTexts(texts,handle,names=[]){
   const bad=texts.length-files.length;
   if(files.length)await progress(`Combining ${files.length} file${files.length>1?'s':''}…`);
   if(!files.length){updateStatus();alert('Those files aren’t inventory data.');return;}
+  /* same list? matching list id, or (for files/lists made before list ids) shared item ids */
+  const mine=new Set([...items.map(i=>i.id),...Object.keys(deleted)]);
+  const sameList=f=>!items.length||!f.listId||f.listId===listId||f.items.some(i=>mine.has(i.id))||Object.keys(f.deleted).some(id=>mine.has(id));
+  const foreign=files.filter(f=>!sameList(f));
+  let replace=false,keepMine=false;
+  if(foreign.length){
+    const q=s=>'“'+s+'”',fNames=[...new Set(foreign.map(f=>f.listName||DEFAULT_NAME))],fIds=new Set(foreign.map(f=>f.listId));
+    if(foreign.length===files.length&&fIds.size===1){
+      if(confirm(`${q(fNames[0])} is a different list from the one open (${q(curName())}).\n\nOK — switch to ${q(fNames[0])}${dirty?'. Unsaved changes to '+q(curName())+' will be lost':''}.\nCancel — more choices.`))replace=true;
+      else if(confirm(`Combine the items from ${q(fNames[0])} into ${q(curName())} instead?`))keepMine=true;
+      else{updateStatus();return;}
+    }else if(confirm(`Some of these files belong to a different list (${fNames.map(q).join(', ')}) from the one open (${q(curName())}).\n\nCombine them all into ${q(curName())}?`))keepMine=true;
+    else{updateStatus();return;}
+  }
+  if(replace){items=[];deleted={};}
+  if(!keepMine){
+    const cands=[...(replace?[]:[{listName,listId,listNameAt}]),...files].filter(c=>c.listName||c.listId);
+    if(cands.length){const b=cands.reduce((a,c)=>((c.listNameAt||'')>(a.listNameAt||'')?c:a));listName=b.listName||listName;listNameAt=b.listNameAt||listNameAt;listId=(replace?b.listId:listId)||cands.map(c=>c.listId).find(Boolean)||'';}
+  }
   const before=new Map(items.map(i=>[i.id,stamp(i)]));
   const m=mergeSets([{items,deleted},...files]);
   let added=0,changed=0;
@@ -293,13 +320,13 @@ async function mergeTexts(texts,handle,names=[]){
   items=m.items;deleted=m.deleted;
   const numbered=assignMissingNums();
   const newest=files.reduce((a,b)=>(b.saved>a.saved?b:a));
-  dirty=numbered>0||!files.some(f=>sig(f)===sig(m));
+  dirty=numbered>0||!files.some(f=>sig(f)===sig(m)&&(f.listName||DEFAULT_NAME)===curName()&&(f.listId||'')===listId);
   if(newest.saved){lastSaved=newest.saved;lastSavedOn=newest.savedOn||'';}
   fileHandle=(handle&&!dirty)?handle:null;
   lastFileAction='opened';lastFileAt=new Date().toISOString();
   loadedFrom=(newest.name||'file')+(files.length>1?` (+${files.length-1} more)`:'');
   await persist();render();
-  let msg=`Combined ${files.length} file${files.length>1?'s':''} → ${items.length} items.`;
+  let msg=(replace?`Switched to “${curName()}”. `:'')+`Combined ${files.length} file${files.length>1?'s':''} → ${items.length} items.`;
   const ch=[added&&`${added} new`,changed&&`${changed} updated`,removed&&`${removed} removed`].filter(Boolean);
   msg+=ch.length?' '+ch.join(', ')+'.':' No changes.';
   msg+='\n\nFiles:\n'+files.map(f=>(f===newest?'• ':'  ')+(f.name||'(unnamed)')).join('\n');
@@ -315,12 +342,12 @@ const csvCell=v=>{v=v==null?'':String(v);return /[",\n]/.test(v)?'"'+v.replace(/
 function exportCSV(){
   const rows=[['Item #','Item','Location','Origin','Category','Brand/Model','Width (in)','Depth (in)','Height (in)','Weight (lb)','Value ($)','Purpose','Acquired','Disposed','Date of reckoning','Notes','Photos','Added']];
   filtered().forEach(it=>rows.push([it.num,it.name,it.room,it.origin,it.category,it.brand,it.w,it.d,it.h,it.weight,it.value,it.purpose,it.acquired,it.disposed,it.reckoned,it.notes,(it.photos||[]).length,(it.created||'').slice(0,10)]));
-  shareOrDownload(rows.map(r=>r.map(csvCell).join(',')).join('\n'),'home-inventory.csv','text/csv');
+  shareOrDownload(rows.map(r=>r.map(csvCell).join(',')).join('\n'),fileBase()+'.csv','text/csv');
 }
 function printReport(){
   const list=filtered();
   const total=list.reduce((s,it)=>s+(+it.value||0),0);
-  let html=`<h2>Home Inventory</h2><div>${new Date().toLocaleDateString()} · ${list.length} items${total?` · total value $${total.toLocaleString()}`:''}${describeFilter()}</div><div style="color:#666">© ${new Date().getFullYear()} Henri De Groot. All rights reserved.</div><br><table><thead><tr><th>#</th><th>Photo</th><th>Item</th><th>Category</th><th>W × D × H (in)</th><th>Weight</th><th>Value</th><th>Dates</th><th>Notes</th></tr></thead><tbody>`;
+  let html=`<h2>${esc(curName())}</h2><div>${new Date().toLocaleDateString()} · ${list.length} items${total?` · total value $${total.toLocaleString()}`:''}${describeFilter()}</div><div style="color:#666">© ${new Date().getFullYear()} Henri De Groot. All rights reserved.</div><br><table><thead><tr><th>#</th><th>Photo</th><th>Item</th><th>Category</th><th>W × D × H (in)</th><th>Weight</th><th>Value</th><th>Dates</th><th>Notes</th></tr></thead><tbody>`;
   let room=null;
   list.forEach(it=>{
     if((it.room||'')!==room){room=it.room||'';html+=`<tr><td colspan="9" class="room">${esc(room||'No room')}</td></tr>`;}
@@ -345,7 +372,7 @@ function exportICS(list){
   L.push('END:VCALENDAR');
   const ics=L.join('\r\n'),u=navigator.userAgent,mobile=/iPhone|iPad|Android/.test(u)||(/Macintosh/.test(u)&&navigator.maxTouchPoints>1);
   if(mobile)location.href='data:text/calendar;charset=utf-8,'+encodeURIComponent(ics);
-  else download(new Blob([ics],{type:'text/calendar'}),list.length===1?`reminder ${(list[0].name||'item').replace(/[^\w -]/g,'')}.ics`:'home-inventory reminders.ics');
+  else download(new Blob([ics],{type:'text/calendar'}),list.length===1?`reminder ${(list[0].name||'item').replace(/[^\w -]/g,'')}.ics`:fileBase()+' reminders.ics');
 }
 $('#cal-btn').onclick=()=>{
   const r=$('#f-reckoned').value;if(!r){alert('Set a Reckoning date first.');return;}
@@ -395,7 +422,7 @@ function refreshLists(){
   $('#dl-cats').innerHTML=[...new Set([...uniq('category'),...CATS])].map(v=>`<option value="${esc(v)}">`).join('');
 }
 function render(){
-  refreshLists();
+  showName();refreshLists();
   const list=filtered(),dups=dupNums();
   const total=list.reduce((s,it)=>s+(+it.value||0),0);
   $('#summary').textContent=items.length?`${list.length} of ${items.length} items${total?` · $${total.toLocaleString()} value`:''}${asOfLabel()}`:'';
@@ -622,6 +649,16 @@ $('#done-btn').onclick=()=>{
 };
 $('#delete-btn').onclick=()=>{if(!viewOnly&&editing&&confirm('Delete “'+(editing.name||'this item')+'”?')){deleted[editing.id]=new Date().toISOString();items=items.filter(i=>i!==editing);closeSheet();markDirty();render();}};
 
+/* ---------- list name ---------- */
+function renameList(){
+  if(viewOnly)return;
+  const n=prompt('Name this list (e.g. Home Inventory, Books, Albums):',curName());if(n==null)return;
+  const v=n.trim().replace(/\s+/g,' ').slice(0,60);if(!v||v===curName())return;
+  listName=v;listNameAt=new Date().toISOString();if(!listId)listId=newId();
+  markDirty();render();
+}
+$('#list-name').onclick=renameList;
+
 /* ---------- menu ---------- */
 $('#menu-btn').onclick=e=>{e.stopPropagation();$('#menu').hidden=!$('#menu').hidden;};
 document.addEventListener('click',()=>{$('#menu').hidden=true;});
@@ -636,20 +673,21 @@ $('#menu').addEventListener('click',async e=>{
   if(a==='rolink'){
     const url=location.origin+location.pathname+'?view';
     if(!/^https?:/.test(location.protocol)||/claude\.ai|claudeusercontent|anthropic/.test(location.hostname)){alert('The view-only link works on your GitHub Pages copy of this app. Open the app there and use this menu item again.\n\nHere you can still use “Switch to view only”.');return;}
-    try{if(navigator.share&&/iPhone|iPad|Android/.test(navigator.userAgent)){await navigator.share({title:'Home Inventory (view only)',url});}else{await navigator.clipboard.writeText(url);alert('View-only link copied:\n'+url+'\n\nWhoever opens it still needs the data file — they open it from the File menu.');}}catch(e){if(e.name!=='AbortError')prompt('Copy this view-only link:',url);}
+    try{if(navigator.share&&/iPhone|iPad|Android/.test(navigator.userAgent)){await navigator.share({title:curName()+' (view only)',url});}else{await navigator.clipboard.writeText(url);alert('View-only link copied:\n'+url+'\n\nWhoever opens it still needs the data file — they open it from the File menu.');}}catch(e){if(e.name!=='AbortError')prompt('Copy this view-only link:',url);}
   }
+  if(a==='rename')renameList();
   if(a==='csv')exportCSV();
   if(a==='print')printReport();
   if(a==='watch'){if(dirHandle){stopWatch();}else{try{const h=await showDirectoryPicker({id:'home-inventory',mode:'read',...(lastPicked?{startIn:lastPicked}:{})});startWatch(h);}catch(e){if(e.name!=='AbortError')alert('Could not watch that folder.');}}}
   if(a==='ics'){const td=todayISO();const list=items.filter(it=>it.reckoned&&it.reckoned>=td&&!(it.disposed&&it.disposed<=td));if(!list.length)alert('No upcoming reckoning dates to add.');else if(confirm(`Add ${list.length} reminder${list.length>1?'s':''} to your calendar?`))exportICS(list);}
-  if(a==='clear'&&confirm(dirty?'You have unsaved changes. Start a new, empty inventory anyway?':'Start a new, empty inventory? (Your saved file is not affected.)')){items=[];deleted={};dirty=false;lastSaved=null;lastSavedOn='';loadedFrom='';lastFileAction='';lastFileAt='';fileHandle=null;await persist();render();}
+  if(a==='clear'&&confirm(dirty?'You have unsaved changes. Start a new, empty inventory anyway?':'Start a new, empty inventory? (Your saved file is not affected.)')){const n=prompt('Name for the new list (e.g. Home Inventory, Books, Albums):',DEFAULT_NAME);if(n==null)return;listName=n.trim().replace(/\s+/g,' ').slice(0,60)||DEFAULT_NAME;listNameAt=new Date().toISOString();listId=newId();items=[];deleted={};dirty=false;lastSaved=null;lastSavedOn='';loadedFrom='';lastFileAction='';lastFileAt='';fileHandle=null;await persist();render();}
 });
 $('#save-btn').onclick=()=>{if(!viewOnly)saveFile(false);};
 window.addEventListener('beforeunload',e=>{if(dirty&&!viewOnly){e.preventDefault();e.returnValue='';}});
 
 /* ---------- start ---------- */
 $('#cr-year').textContent=new Date().getFullYear();
-(async()=>{if(!roLocked)viewOnly=!!(await idbGet('viewOnly'));applyViewOnly();lastPicked=await idbGet('lastPicked')||null;const s=await idbGet('state');if(s){items=s.items||[];dirty=!!s.dirty;lastSaved=s.lastSaved||null;deleted=s.deleted||{};lastSavedOn=s.lastSavedOn||'';loadedFrom=s.loadedFrom||'';lastFileAction=s.lastFileAction||'';lastFileAt=s.lastFileAt||'';}if(assignMissingNums()){dirty=true;await persist();}render();await initWatch();checkWelcome(await idbGet('lastActive'));markActive();setInterval(()=>{if(!document.hidden)markActive();},60000);})();
+(async()=>{if(!roLocked)viewOnly=!!(await idbGet('viewOnly'));applyViewOnly();lastPicked=await idbGet('lastPicked')||null;const s=await idbGet('state');if(s){items=s.items||[];dirty=!!s.dirty;lastSaved=s.lastSaved||null;deleted=s.deleted||{};lastSavedOn=s.lastSavedOn||'';loadedFrom=s.loadedFrom||'';lastFileAction=s.lastFileAction||'';lastFileAt=s.lastFileAt||'';listName=s.listName||'';listId=s.listId||'';listNameAt=s.listNameAt||'';}if(assignMissingNums()){dirty=true;await persist();}render();await initWatch();checkWelcome(await idbGet('lastActive'));markActive();setInterval(()=>{if(!document.hidden)markActive();},60000);})();
 </script>
 </body>
 </html>

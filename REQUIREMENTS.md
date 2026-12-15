@@ -24,11 +24,14 @@ Data file (`version: 2`):
   "version": 2,
   "saved": "ISO timestamp",
   "savedOn": "iPad Safari",
+  "listName": "Books",
+  "listId": "stable random id, created when a list is started or first named",
+  "listNameAt": "ISO timestamp of the last rename",
   "items": [ Item, ... ],
   "deleted": { "<item id>": "ISO timestamp of deletion" }
 }
 ```
-A bare array of items must also be accepted on open.
+A bare array of items must also be accepted on open. Files without `listName` show as **Home Inventory**; files without `listId` (made before list names) match any list.
 
 Item:
 | Key | Type | Meaning |
@@ -52,7 +55,7 @@ Item:
 
 ## 4. Item list (main screen)
 
-- Sticky header: title, **Save** button (only when there are unsaved changes), **File** menu, status line, search box, **Filter** toggle.
+- Sticky header: **list name** as title (tap to rename unless view-only; ellipsis if long; also sets the page title), **Save** button (only when there are unsaved changes), **File** menu, status line, search box, **Filter** toggle.
 - Status line shows: unsaved-changes warning, or "Last saved <when> on <device>"; the current file name; folder being watched; progress messages while reading/combining files.
 - Cards: first photo thumbnail (or "No photo"), **#num badge** (red if the number is duplicated), name, dimensions "W × D × H in", meta line (location · from origin · category · Disposed date · value), "Decide by <date>" (highlighted when due).
 - Summary line: "N of M items · $total value · <ownership filter>".
@@ -95,7 +98,7 @@ From free speech, extract (case-insensitive):
 ## 8. Files, saving and merging
 
 - Working copy (items, deleted, dirty flag, last saved info, last file action) persisted to **IndexedDB** after every change; restored on launch. Warn on page unload when dirty.
-- **Save**: always a new timestamped name `home-inventory YYYY-MM-DD HHMMSS.json`.
+- **Save**: always a new timestamped name (see *List name* below for the pattern).
   - Chrome/Edge (File System Access): save picker, starting in the last-used folder; later saves overwrite the chosen handle; **Save as new file…** forces the picker.
   - iOS/Android: Web Share with the file (lets user save to Files/iCloud). Avoid sharing extra text (no text.txt).
   - Other computers: plain download.
@@ -108,6 +111,9 @@ From free speech, extract (case-insensitive):
 - **Migration**: on launch and after merge, items without `num` get numbers continuing from the max, ordered by `created` then `id` (deterministic across devices).
 - **Watch folder** (Chrome/Edge only): choose a folder; every 60 s while visible, look for `*inventory*.json` files not yet seen (name + lastModified); show a banner "Newer copy found … Load & combine / Ignore". Remember the folder handle; if permission lapses after reload show "🔄 Resume watching folder".
 - **Welcome back** (when not watching): if the app was hidden/closed ≥ 30 min and has items, show a banner with the last file opened/saved on this device and when, noting another device may have saved since, with an **Open / combine files…** button.
+- **List name**: File → **Rename list…** or tap the title (prompt, max 60 chars). Renaming sets `listNameAt` and marks unsaved; it creates `listId` if missing but never changes an existing one. **Start a new inventory** prompts for a name (default Home Inventory; cancel aborts) and creates a new `listId`.
+- **Different lists on open**: a file is the same list if the open list is empty, the file has no `listId`, the ids match, or the file shares any item or deleted id with the open list. If every picked file is one other list, confirm: OK = switch (clear local items, adopt that list), Cancel = ask to combine into the open list, Cancel again = abort. Mixed lists: confirm combining all into the open list, else abort. Otherwise the name with the newest `listNameAt` wins, and an open list without `listId` adopts the file's.
+- Save file names: `<list name> YYYY-MM-DD HHMMSS.json`, with ` inventory` appended if the name doesn't contain "inventory" (folder watch needs it); characters other than letters, digits, space, `. _ -` are dropped.
 - Detect device name from user agent (iPad/iPhone/Android/Mac/Windows + Safari/Chrome/Edge/Firefox) for "saved on".
 
 ## 9. View-only mode
@@ -119,8 +125,8 @@ From free speech, extract (case-insensitive):
 
 ## 10. Exports (all use the current filtered, sorted list)
 
-- **CSV** `home-inventory.csv`: Item #, Item, Location, Origin, Category, Brand/Model, Width, Depth, Height, Weight, Value, Purpose, Acquired, Disposed, Date of reckoning, Notes, Photos (count), Added (date).
-- **Print / PDF report** (print stylesheet): title, date, item count, total value, active filters, copyright; table grouped by location with #, photo (+N more), item/brand/origin, category, size, weight, value, dates, purpose/notes; rows don't split across pages.
+- **CSV** `<list name> inventory.csv`: Item #, Item, Location, Origin, Category, Brand/Model, Width, Depth, Height, Weight, Value, Purpose, Acquired, Disposed, Date of reckoning, Notes, Photos (count), Added (date).
+- **Print / PDF report** (print stylesheet): list name as title, date, item count, total value, active filters, copyright; table grouped by location with #, photo (+N more), item/brand/origin, category, size, weight, value, dates, purpose/notes; rows don't split across pages.
 - **Calendar (.ics)**: one all-day event per item with an upcoming reckoning date (not disposed), summary "Keep or dispose? #num name", description with location, origin, category, purpose, size, value, acquired, notes; display alarm at 9 am; RFC 5545 escaping and line folding. On mobile open as a data: URL; on computers download.
 
 ## 11. Non-functional
