@@ -103,7 +103,7 @@ footer{text-align:center;font-size:12px;color:var(--muted);padding:16px 16px 0}
     <select id="f-room"><option value="">All rooms</option></select>
     <select id="f-cat"><option value="">All categories</option></select>
     <select id="f-origin"><option value="">All origins</option></select>
-    <select id="f-sort"><option value="room">Sort by room</option><option value="num">Sort by item # (low → high)</option><option value="numdesc">Sort by item # (high → low)</option><option value="origin">Sort by origin</option></select>
+    <select id="f-sort"><option value="room">Sort by room</option><option value="num">Sort by item # (low → high)</option><option value="numdesc" selected>Sort by item # (high → low)</option><option value="origin">Sort by origin</option></select>
     <div class="when"><select id="f-when"><option value="now">Owned now</option><option value="on">Owned on date…</option><option value="all">All, including disposed</option><option value="due">Decision due</option><option value="upcoming">Upcoming decisions</option></select><input id="f-asof" type="date" hidden></div>
     <div class="fit">Fits in (in): <input id="fit-w" inputmode="decimal" placeholder="W"><input id="fit-d" inputmode="decimal" placeholder="D"><input id="fit-h" inputmode="decimal" placeholder="H"></div>
   </div>
@@ -198,7 +198,7 @@ let items = [], dirty = false, fileHandle = null, editing = null, draftPhotos = 
 let listName='', listId='', listNameAt='';
 /* ?inv=garage → a separate inventory with its own working copy, name and colour (one Home Screen icon each) */
 const INV=(new URLSearchParams(location.search).get('inv')||'').trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu,'-').replace(/^-+|-+$/g,'').slice(0,40);
-const APP_VERSION='2026-12-18b';
+const APP_VERSION='2026-12-18c';
 const DEFAULT_NAME=INV?INV.replace(/-/g,' ').replace(/^./,c=>c.toUpperCase()):'Home Inventory';
 if(INV){let h=0;for(const c of INV)h=(h*31+c.codePointAt(0))%360;const st=document.createElement('style');st.textContent=`:root{--accent:hsl(${h} 50% 34%)}@media (prefers-color-scheme:dark){:root{--accent:hsl(${h} 45% 62%)}}header{border-bottom:3px solid var(--accent)}`;document.head.appendChild(st);}
 const curName=()=>listName||DEFAULT_NAME;
