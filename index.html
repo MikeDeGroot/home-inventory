@@ -117,6 +117,7 @@ footer{text-align:center;font-size:12px;color:var(--muted);padding:16px 16px 0}
   <button data-act="ics">Add decision reminders to Calendar</button>
   <button data-act="watch" id="watch-act" hidden>Watch folder for newer copies…</button>
   <button data-act="ro" id="ro-act">Switch to view only</button>
+  <button data-act="update">Check for updates</button>
   <button data-act="newicon">Another inventory (own Home Screen icon)…</button>
   <button data-act="rolink">Share view-only link…</button>
   <button data-act="rename" class="rw">Rename list…</button>
@@ -124,7 +125,7 @@ footer{text-align:center;font-size:12px;color:var(--muted);padding:16px 16px 0}
 </div>
 <div id="summary" class="summary"></div>
 <main id="list"></main>
-<footer>© <span id="cr-year">2026</span> Henri De Groot. All rights reserved.</footer>
+<footer>© <span id="cr-year">2026</span> Henri De Groot. All rights reserved.<br>Version <span id="app-ver"></span></footer>
 <button class="fab primary" id="add-btn">+ Add item</button>
 <input type="file" id="open-input" multiple hidden>
 
@@ -197,6 +198,7 @@ let items = [], dirty = false, fileHandle = null, editing = null, draftPhotos = 
 let listName='', listId='', listNameAt='';
 /* ?inv=garage → a separate inventory with its own working copy, name and colour (one Home Screen icon each) */
 const INV=(new URLSearchParams(location.search).get('inv')||'').trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu,'-').replace(/^-+|-+$/g,'').slice(0,40);
+const APP_VERSION='2026-12-18b';
 const DEFAULT_NAME=INV?INV.replace(/-/g,' ').replace(/^./,c=>c.toUpperCase()):'Home Inventory';
 if(INV){let h=0;for(const c of INV)h=(h*31+c.codePointAt(0))%360;const st=document.createElement('style');st.textContent=`:root{--accent:hsl(${h} 50% 34%)}@media (prefers-color-scheme:dark){:root{--accent:hsl(${h} 45% 62%)}}header{border-bottom:3px solid var(--accent)}`;document.head.appendChild(st);}
 const curName=()=>listName||DEFAULT_NAME;
@@ -687,6 +689,7 @@ $('#menu').addEventListener('click',async e=>{
     alert('Opening “'+n.trim()+'”.\n\nTo give it its own icon: tap Share → Add to Home Screen. The first time, use File to open its data file or just start adding items.');
     location.href=url;
   }
+  if(a==='update'){try{const t=await (await fetch(location.pathname,{cache:'reload'})).text();const m=t.match(/APP_VERSION='([^']+)'/);const v=m?m[1]:'';if(v&&v!==APP_VERSION){if(dirty)await persist();alert('Updating to version '+v+'. Your data stays as it is.');location.reload();}else alert('You have the latest version ('+APP_VERSION+').');}catch(e){alert('Could not check for updates — are you online?');}}
   if(a==='rename')renameList();
   if(a==='csv')exportCSV();
   if(a==='print')printReport();
@@ -708,7 +711,7 @@ $('#save-btn').onclick=()=>{if(!viewOnly)saveFile(false);};
 window.addEventListener('beforeunload',e=>{if(dirty&&!viewOnly){e.preventDefault();e.returnValue='';}});
 
 /* ---------- start ---------- */
-$('#cr-year').textContent=new Date().getFullYear();
+$('#cr-year').textContent=new Date().getFullYear();$('#app-ver').textContent=APP_VERSION;
 (async()=>{if(!roLocked)viewOnly=!!(await idbGet('viewOnly'));applyViewOnly();lastPicked=await idbGet('lastPicked')||null;const s=await idbGet('state');if(s){items=s.items||[];dirty=!!s.dirty;lastSaved=s.lastSaved||null;deleted=s.deleted||{};lastSavedOn=s.lastSavedOn||'';loadedFrom=s.loadedFrom||'';lastFileAction=s.lastFileAction||'';lastFileAt=s.lastFileAt||'';listName=s.listName||'';listId=s.listId||'';listNameAt=s.listNameAt||'';}if(assignMissingNums()){dirty=true;await persist();}render();await initWatch();checkWelcome(await idbGet('lastActive'));markActive();setInterval(()=>{if(!document.hidden)markActive();},60000);})();
 </script>
 </body>
