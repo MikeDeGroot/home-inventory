@@ -103,7 +103,7 @@ footer{text-align:center;font-size:12px;color:var(--muted);padding:16px 16px 0}
     <select id="f-room"><option value="">All rooms</option></select>
     <select id="f-cat"><option value="">All categories</option></select>
     <select id="f-origin"><option value="">All origins</option></select>
-    <select id="f-sort"><option value="room">Sort by room</option><option value="num">Sort by item #</option><option value="origin">Sort by origin</option></select>
+    <select id="f-sort"><option value="room">Sort by room</option><option value="num">Sort by item # (low → high)</option><option value="numdesc">Sort by item # (high → low)</option><option value="origin">Sort by origin</option></select>
     <div class="when"><select id="f-when"><option value="now">Owned now</option><option value="on">Owned on date…</option><option value="all">All, including disposed</option><option value="due">Decision due</option><option value="upcoming">Upcoming decisions</option></select><input id="f-asof" type="date" hidden></div>
     <div class="fit">Fits in (in): <input id="fit-w" inputmode="decimal" placeholder="W"><input id="fit-d" inputmode="decimal" placeholder="D"><input id="fit-h" inputmode="decimal" placeholder="H"></div>
   </div>
@@ -413,7 +413,7 @@ function filtered(){
       if(!(ok(w,d)||ok(d,w)))return false;
     }
     return true;
-  }).sort((a,b)=>((when==='due'||when==='upcoming')?(a.reckoned||'').localeCompare(b.reckoned||''):0)||(sort==='num'?(numOf(a)??1e9)-(numOf(b)??1e9):sort==='origin'?(a.origin||'').localeCompare(b.origin||''):0)||(a.room||'').localeCompare(b.room||'')||(a.name||'').localeCompare(b.name||''));
+  }).sort((a,b)=>((when==='due'||when==='upcoming')?(a.reckoned||'').localeCompare(b.reckoned||''):0)||(sort==='num'?(numOf(a)??1e9)-(numOf(b)??1e9):sort==='numdesc'?(numOf(b)??-1e9)-(numOf(a)??-1e9):sort==='origin'?(a.origin||'').localeCompare(b.origin||''):0)||(a.room||'').localeCompare(b.room||'')||(a.name||'').localeCompare(b.name||''));
 }
 const ROOMS=['Great room','Kitchen','Dining','Primary bedroom','Bedroom','Study','Garage','Patio','Storage'];
 const CATS=['Furniture','Electronics','Appliance','Art & decor','Lighting','Rug','Kitchenware','Tools','Outdoor','Other'];
