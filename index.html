@@ -683,7 +683,7 @@ $('#menu').addEventListener('click',async e=>{
     const n=prompt('Name for the other inventory (e.g. Garage, Storage unit, Books). It gets its own address, colour and Home Screen icon; this one is not affected.','');if(!n||!n.trim())return;
     const slug=n.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu,'-').replace(/^-+|-+$/g,'').slice(0,40);if(!slug)return;
     const url=location.origin+location.pathname+'?inv='+encodeURIComponent(slug);
-    if(navigator.standalone||matchMedia('(display-mode: standalone)').matches){try{await navigator.clipboard.writeText(url);}catch(e){}prompt('Home Screen icons can only be added from Safari. This address is copied — paste it into Safari, then tap Share → Add to Home Screen:',url);return;}
+    if(navigator.standalone||matchMedia('(display-mode: standalone)').matches){showNewIconSheet(n.trim(),url);return;}
     alert('Opening “'+n.trim()+'”.\n\nTo give it its own icon: tap Share → Add to Home Screen. The first time, use File to open its data file or just start adding items.');
     location.href=url;
   }
@@ -694,6 +694,16 @@ $('#menu').addEventListener('click',async e=>{
   if(a==='ics'){const td=todayISO();const list=items.filter(it=>it.reckoned&&it.reckoned>=td&&!(it.disposed&&it.disposed<=td));if(!list.length)alert('No upcoming reckoning dates to add.');else if(confirm(`Add ${list.length} reminder${list.length>1?'s':''} to your calendar?`))exportICS(list);}
   if(a==='clear'&&confirm(dirty?'You have unsaved changes. Start a new, empty inventory anyway?':'Start a new, empty inventory? (Your saved file is not affected.)')){const n=prompt('Name for the new list (e.g. Home Inventory, Books, Albums):',DEFAULT_NAME);if(n==null)return;listName=n.trim().replace(/\s+/g,' ').slice(0,60)||DEFAULT_NAME;listNameAt=new Date().toISOString();listId=newId();items=[];deleted={};dirty=false;lastSaved=null;lastSavedOn='';loadedFrom='';lastFileAction='';lastFileAt='';fileHandle=null;await persist();render();}
 });
+function showNewIconSheet(name,url){
+  const d=document.createElement('div');d.style.cssText='position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center';
+  d.innerHTML='<div style="background:var(--card);color:var(--ink);width:100%;max-width:520px;border-radius:16px 16px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom))"><b></b><p style="font-size:14px;color:var(--muted);margin:8px 0">Home Screen icons can only be added from Safari. Copy this address, open Safari, tap the address bar, tap it again and choose <b>Paste and Go</b>. Then tap Share → Add to Home Screen.</p><div class="u" style="font-size:14px;word-break:break-all;padding:10px;border:1px solid var(--line);border-radius:10px;user-select:all;-webkit-user-select:all"></div><div style="display:flex;gap:8px;margin-top:12px"><button class="primary" data-k="copy" style="flex:1">Copy address</button><button data-k="share">Share…</button><button data-k="done">Done</button></div></div>';
+  d.querySelector('b').textContent='New inventory: '+name;d.querySelector('.u').textContent=url;
+  if(!navigator.share)d.querySelector('[data-k=share]').hidden=true;
+  d.addEventListener('click',async e=>{const k=e.target.dataset.k;if(e.target===d||k==='done'){d.remove();return;}
+    if(k==='copy'){try{await navigator.clipboard.writeText(url);e.target.textContent='Copied ✓';}catch(x){const r=document.createRange();r.selectNodeContents(d.querySelector('.u'));const sel=getSelection();sel.removeAllRanges();sel.addRange(r);e.target.textContent='Selected — tap Copy';}}
+    if(k==='share'){try{await navigator.share({title:name+' inventory',url});}catch(x){}}});
+  document.body.appendChild(d);
+}
 $('#save-btn').onclick=()=>{if(!viewOnly)saveFile(false);};
 window.addEventListener('beforeunload',e=>{if(dirty&&!viewOnly){e.preventDefault();e.returnValue='';}});
 
