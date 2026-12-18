@@ -117,6 +117,7 @@ footer{text-align:center;font-size:12px;color:var(--muted);padding:16px 16px 0}
   <button data-act="ics">Add decision reminders to Calendar</button>
   <button data-act="watch" id="watch-act" hidden>Watch folder for newer copies…</button>
   <button data-act="ro" id="ro-act">Switch to view only</button>
+  <button data-act="newicon">Another inventory (own Home Screen icon)…</button>
   <button data-act="rolink">Share view-only link…</button>
   <button data-act="rename" class="rw">Rename list…</button>
   <button data-act="clear" class="danger rw">Start a new inventory</button>
@@ -194,11 +195,14 @@ const $ = s => document.querySelector(s);
 const FILE_NAME = 'home-inventory.json';
 let items = [], dirty = false, fileHandle = null, editing = null, draftPhotos = [], lastSaved = null, deleted = {}, lastSavedOn = '', loadedFrom = '', lastPicked = null, dirHandle = null, watchSeen = {}, pendingNewer = [], watchTimer = null, hiddenAt = 0, lastFileAction = '', lastFileAt = '';
 let listName='', listId='', listNameAt='';
-const DEFAULT_NAME='Home Inventory';
+/* ?inv=garage → a separate inventory with its own working copy, name and colour (one Home Screen icon each) */
+const INV=(new URLSearchParams(location.search).get('inv')||'').trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu,'-').replace(/^-+|-+$/g,'').slice(0,40);
+const DEFAULT_NAME=INV?INV.replace(/-/g,' ').replace(/^./,c=>c.toUpperCase()):'Home Inventory';
+if(INV){let h=0;for(const c of INV)h=(h*31+c.codePointAt(0))%360;const st=document.createElement('style');st.textContent=`:root{--accent:hsl(${h} 50% 34%)}@media (prefers-color-scheme:dark){:root{--accent:hsl(${h} 45% 62%)}}header{border-bottom:3px solid var(--accent)}`;document.head.appendChild(st);}
 const curName=()=>listName||DEFAULT_NAME;
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 function fileBase(){let n=curName().replace(/[^\p{L}\p{N} ._-]+/gu,' ').replace(/\s+/g,' ').trim()||DEFAULT_NAME;if(!/inventory/i.test(n))n+=' inventory';return n;}
-function showName(){$('#list-name').textContent=curName();document.title=curName();}
+function showName(){$('#list-name').textContent=curName();document.title=curName();if(INV)document.querySelector('meta[name="apple-mobile-web-app-title"]').content=curName();}
 const canWatch = !!window.showDirectoryPicker;
 const roLocked=/(?:[?&]|^#?)view\b/i.test(location.search+' '+location.hash);
 let viewOnly=roLocked;
@@ -217,7 +221,7 @@ const fmtWhen=x=>new Date(x).toLocaleString([],{month:'short',day:'numeric',hour
 function fileName(){const d=new Date(),p=n=>String(n).padStart(2,'0');return `${fileBase()} ${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.json`;}
 
 /* ---------- local working copy (IndexedDB) ---------- */
-function idb(){return new Promise((res,rej)=>{const r=indexedDB.open('home-inventory',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
+function idb(){return new Promise((res,rej)=>{const r=indexedDB.open(INV?'home-inventory--'+INV:'home-inventory',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 async function idbGet(k){try{const db=await idb();return await new Promise((res,rej)=>{const q=db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error);});}catch(e){return null;}}
 async function idbSet(k,v){try{const db=await idb();await new Promise((res,rej)=>{const tx=db.transaction('kv','readwrite');tx.objectStore('kv').put(v,k);tx.oncomplete=res;tx.onerror=()=>rej(tx.error);});}catch(e){console.warn(e);}}
 async function persist(){await idbSet('state',{items,dirty,lastSaved,deleted,lastSavedOn,loadedFrom,lastFileAction,lastFileAt,listName,listId,listNameAt});updateStatus();}
@@ -671,9 +675,17 @@ $('#menu').addEventListener('click',async e=>{
   if(a==='saveas')saveFile(true);
   if(a==='ro'&&!roLocked){viewOnly=!viewOnly;idbSet('viewOnly',viewOnly);applyViewOnly();render();}
   if(a==='rolink'){
-    const url=location.origin+location.pathname+'?view';
+    const url=location.origin+location.pathname+'?view'+(INV?'&inv='+encodeURIComponent(INV):'');
     if(!/^https?:/.test(location.protocol)||/claude\.ai|claudeusercontent|anthropic/.test(location.hostname)){alert('The view-only link works on your GitHub Pages copy of this app. Open the app there and use this menu item again.\n\nHere you can still use “Switch to view only”.');return;}
     try{if(navigator.share&&/iPhone|iPad|Android/.test(navigator.userAgent)){await navigator.share({title:curName()+' (view only)',url});}else{await navigator.clipboard.writeText(url);alert('View-only link copied:\n'+url+'\n\nWhoever opens it still needs the data file — they open it from the File menu.');}}catch(e){if(e.name!=='AbortError')prompt('Copy this view-only link:',url);}
+  }
+  if(a==='newicon'){
+    const n=prompt('Name for the other inventory (e.g. Garage, Storage unit, Books). It gets its own address, colour and Home Screen icon; this one is not affected.','');if(!n||!n.trim())return;
+    const slug=n.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu,'-').replace(/^-+|-+$/g,'').slice(0,40);if(!slug)return;
+    const url=location.origin+location.pathname+'?inv='+encodeURIComponent(slug);
+    if(navigator.standalone||matchMedia('(display-mode: standalone)').matches){try{await navigator.clipboard.writeText(url);}catch(e){}prompt('Home Screen icons can only be added from Safari. This address is copied — paste it into Safari, then tap Share → Add to Home Screen:',url);return;}
+    alert('Opening “'+n.trim()+'”.\n\nTo give it its own icon: tap Share → Add to Home Screen. The first time, use File to open its data file or just start adding items.');
+    location.href=url;
   }
   if(a==='rename')renameList();
   if(a==='csv')exportCSV();
