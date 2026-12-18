@@ -8,6 +8,8 @@ A single-file web app for cataloguing household items: photograph each item, dic
 ### Several inventories, one icon each
 Add `?inv=<name>` to the address — e.g. `https://mikedegroot.github.io/home-inventory/?inv=garage` — or use **File → Another inventory (own Home Screen icon)…**. Each name gets its own local working copy, default list name, file names and accent colour, so inventories never mix. Open each address in Safari and tap **Share → Add to Home Screen** to give it its own icon. The plain address (no `?inv=`) is your original inventory, unchanged. View-only links keep the `inv` part.
 
+**Icons:** each inventory draws its own Home Screen icon in its colour, with an emoji picked from the name (garage 🚗, books 📚, storage 📦, wine 🍷 …) or its initials. Add `&icon=🎸` to the address to choose the emoji yourself. The plain address gets 🏠. An icon is captured when you tap Add to Home Screen, so to change one, delete it and add it again.
+
 Everything runs in the browser. There is no server and no account; your data never leaves your devices except in files you save or share.
 
 ---
