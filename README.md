@@ -41,6 +41,7 @@ Each data file is one list — e.g. *Home Inventory*, *Books*, *Albums*. Tap the
 | Brand / model, Purpose, Notes | Free text. |
 | Acquired / Disposed | Blank Acquired = owned since the beginning. Blank Disposed = still owned. |
 | Reckoning | Date to decide whether to keep or get rid of it. |
+| Processed | Checkbox. Ticking it stores today's date; unticking clears it. Shown on the item's card, in the CSV and in the report. |
 
 ### Find things
 - **Search** matches name, location, origin, category, brand, purpose, notes and dictation. Type `#12` or `12` to jump to Item #12.
@@ -84,6 +85,9 @@ Data file format: see `REQUIREMENTS.md` → *Data model*.
 ---
 
 ## Changes
+
+**2026-12-25**
+- **Processed** checkbox on each item: stores the date it was ticked.
 
 **2026-12-15**
 - **List name**: rename any time by tapping the title or File → Rename list…; asked for when starting a new inventory. Stored in the data file and used in the page title, file names, CSV, report and calendar files.

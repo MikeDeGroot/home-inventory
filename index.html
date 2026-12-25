@@ -59,6 +59,9 @@ main{padding:10px 16px;display:grid;gap:10px}
 .row>*{flex:1}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
 .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:0 8px}
+.check{display:flex;align-items:center;gap:10px;margin:14px 0 0;padding:6px 0;font-size:16px;color:var(--ink);cursor:pointer}
+.check input{width:22px;height:22px;margin:0;padding:0;flex:none;accent-color:var(--accent)}
+.check span{color:var(--muted);font-size:14px}
 .parsed{font-size:12px;color:var(--accent);min-height:16px;margin-top:4px}
 #viewer{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:40;display:flex;align-items:center;justify-content:center}
 #viewer img{max-width:100%;max-height:calc(100% - 90px)}
@@ -180,6 +183,8 @@ footer{text-align:center;font-size:12px;color:var(--muted);padding:16px 16px 0}
     </div>
     <div class="parsed rw" style="color:var(--muted)">Reckoning = date to decide keep or dispose · Blank Acquired = owned since the beginning · Blank Disposed = still owned</div>
     <button id="cal-btn" style="margin-top:8px;width:100%">📅 Add reckoning reminder to Calendar</button>
+    <label class="check"><input type="checkbox" id="f-processed-on"> Processed <span id="f-processed-date"></span></label>
+    <input type="hidden" id="f-processed">
     <label for="f-notes">Notes</label>
     <textarea id="f-notes" rows="3"></textarea>
     <div style="margin-top:24px"><button id="delete-btn" class="danger" style="width:100%">Delete item</button></div>
@@ -198,7 +203,7 @@ let items = [], dirty = false, fileHandle = null, editing = null, draftPhotos = 
 let listName='', listId='', listNameAt='';
 /* ?inv=garage → a separate inventory with its own working copy, name and colour (one Home Screen icon each) */
 const INV=(new URLSearchParams(location.search).get('inv')||'').trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu,'-').replace(/^-+|-+$/g,'').slice(0,40);
-const APP_VERSION='2026-12-18d';
+const APP_VERSION='2026-12-25a';
 const DEFAULT_NAME=INV?INV.replace(/-/g,' ').replace(/^./,c=>c.toUpperCase()):'Home Inventory';
 let ICON_BG='#2f6f5e';
 if(INV){let h=0;for(const c of INV)h=(h*31+c.codePointAt(0))%360;ICON_BG=`hsl(${h} 50% 34%)`;const st=document.createElement('style');st.textContent=`:root{--accent:hsl(${h} 50% 34%)}@media (prefers-color-scheme:dark){:root{--accent:hsl(${h} 45% 62%)}}header{border-bottom:3px solid var(--accent)}`;document.head.appendChild(st);}
@@ -214,7 +219,7 @@ function applyViewOnly(){
   $('#ro-badge').hidden=!viewOnly;
   const a=$('#ro-act');a.hidden=roLocked;a.textContent=viewOnly?'Switch to editing':'Switch to view only';
   document.querySelectorAll('.sheet-body input,.sheet-body textarea').forEach(el=>{if(el.type!=='file')el.readOnly=viewOnly;});
-  document.querySelectorAll('.sheet-body input[type=date]').forEach(el=>{el.disabled=viewOnly;});
+  document.querySelectorAll('.sheet-body input[type=date],.sheet-body input[type=checkbox]').forEach(el=>{el.disabled=viewOnly;});
   $('#cancel-btn').textContent=viewOnly?'Close':'Cancel';
   if(rec&&viewOnly)rec.stop();
   updateStatus();
@@ -347,8 +352,8 @@ async function mergeTexts(texts,handle,names=[]){
 /* ---------- exports ---------- */
 const csvCell=v=>{v=v==null?'':String(v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};
 function exportCSV(){
-  const rows=[['Item #','Item','Location','Origin','Category','Brand/Model','Width (in)','Depth (in)','Height (in)','Weight (lb)','Value ($)','Purpose','Acquired','Disposed','Date of reckoning','Notes','Photos','Added']];
-  filtered().forEach(it=>rows.push([it.num,it.name,it.room,it.origin,it.category,it.brand,it.w,it.d,it.h,it.weight,it.value,it.purpose,it.acquired,it.disposed,it.reckoned,it.notes,(it.photos||[]).length,(it.created||'').slice(0,10)]));
+  const rows=[['Item #','Item','Location','Origin','Category','Brand/Model','Width (in)','Depth (in)','Height (in)','Weight (lb)','Value ($)','Purpose','Acquired','Disposed','Date of reckoning','Processed','Notes','Photos','Added']];
+  filtered().forEach(it=>rows.push([it.num,it.name,it.room,it.origin,it.category,it.brand,it.w,it.d,it.h,it.weight,it.value,it.purpose,it.acquired,it.disposed,it.reckoned,it.processed,it.notes,(it.photos||[]).length,(it.created||'').slice(0,10)]));
   shareOrDownload(rows.map(r=>r.map(csvCell).join(',')).join('\n'),fileBase()+'.csv','text/csv');
 }
 function printReport(){
@@ -359,7 +364,7 @@ function printReport(){
   list.forEach(it=>{
     if((it.room||'')!==room){room=it.room||'';html+=`<tr><td colspan="9" class="room">${esc(room||'No room')}</td></tr>`;}
     const p=(it.photos||[])[0];
-    html+=`<tr><td><b>${esc(it.num??'')}</b></td><td>${p?`<img src="${p}">`:''}${(it.photos||[]).length>1?`<div>+${it.photos.length-1} more</div>`:''}</td><td><b>${esc(it.name||'')}</b>${it.brand?'<br>'+esc(it.brand):''}${it.origin?'<br>From: '+esc(it.origin):''}</td><td>${esc(it.category||'')}</td><td>${dims(it)}</td><td>${it.weight?fmt(it.weight)+' lb':''}</td><td>${it.value?'$'+(+it.value).toLocaleString():''}</td><td>${[it.acquired&&'Acquired '+it.acquired,it.disposed&&'Disposed '+it.disposed,it.reckoned&&'Decide by '+it.reckoned].filter(Boolean).map(esc).join('<br>')}</td><td>${it.purpose?'<i>'+esc(it.purpose)+'</i>'+(it.notes?'<br>':''):''}${esc(it.notes||'')}</td></tr>`;
+    html+=`<tr><td><b>${esc(it.num??'')}</b></td><td>${p?`<img src="${p}">`:''}${(it.photos||[]).length>1?`<div>+${it.photos.length-1} more</div>`:''}</td><td><b>${esc(it.name||'')}</b>${it.brand?'<br>'+esc(it.brand):''}${it.origin?'<br>From: '+esc(it.origin):''}</td><td>${esc(it.category||'')}</td><td>${dims(it)}</td><td>${it.weight?fmt(it.weight)+' lb':''}</td><td>${it.value?'$'+(+it.value).toLocaleString():''}</td><td>${[it.acquired&&'Acquired '+it.acquired,it.disposed&&'Disposed '+it.disposed,it.reckoned&&'Decide by '+it.reckoned,it.processed&&'Processed '+it.processed].filter(Boolean).map(esc).join('<br>')}</td><td>${it.purpose?'<i>'+esc(it.purpose)+'</i>'+(it.notes?'<br>':''):''}${esc(it.notes||'')}</td></tr>`;
   });
   $('#report').innerHTML=html+'</tbody></table>';
   setTimeout(()=>window.print(),100);
@@ -435,7 +440,7 @@ function render(){
   $('#summary').textContent=items.length?`${list.length} of ${items.length} items${total?` · $${total.toLocaleString()} value`:''}${asOfLabel()}`:'';
   $('#list').innerHTML=list.length?list.map(it=>{
     const p=(it.photos||[])[0];
-    const meta=[it.room,it.origin&&'from '+it.origin,it.category,it.disposed&&'Disposed '+it.disposed].filter(Boolean).join(' · ');
+    const meta=[it.room,it.origin&&'from '+it.origin,it.category,it.disposed&&'Disposed '+it.disposed,it.processed&&'✓ Processed '+it.processed].filter(Boolean).join(' · ');
     const d=dims(it);
     return `<div class="card" data-id="${it.id}">${p?`<img class="thumb" src="${p}" alt="">`:'<div class="thumb">No photo</div>'}<div><h3>${numOf(it)!=null?`<span class="num${dups.has(numOf(it))?' dup':''}">#${numOf(it)}</span>`:''}${esc(it.name||'Untitled')}</h3>${d?`<div class="dims">${d} in</div>`:''}<div class="meta">${esc(meta)}${it.value?` · $${(+it.value).toLocaleString()}`:''}</div>${(it.reckoned&&!(it.disposed&&it.disposed<=todayISO()))?`<div class="meta ${it.reckoned<=todayISO()?'due':''}">Decide by ${esc(it.reckoned)}</div>`:''}</div></div>`;
   }).join(''):`<div class="empty">${items.length?'No items match.':'Tap “+ Add item” to photograph and describe your first item.'}</div>`;
@@ -573,7 +578,7 @@ function parseDictation(raw){
   return out;
 }
 
-const FIELDS={num:'#f-num',name:'#f-name',origin:'#f-origin2',room:'#f-room2',category:'#f-category',brand:'#f-brand',purpose:'#f-purpose',acquired:'#f-acquired',disposed:'#f-disposed',reckoned:'#f-reckoned',w:'#f-w',d:'#f-d',h:'#f-h',weight:'#f-weight',value:'#f-value',notes:'#f-notes'};
+const FIELDS={num:'#f-num',name:'#f-name',origin:'#f-origin2',room:'#f-room2',category:'#f-category',brand:'#f-brand',purpose:'#f-purpose',acquired:'#f-acquired',disposed:'#f-disposed',reckoned:'#f-reckoned',processed:'#f-processed',w:'#f-w',d:'#f-d',h:'#f-h',weight:'#f-weight',value:'#f-value',notes:'#f-notes'};
 let parseTimer;
 function applyDictation(){
   const p=parseDictation($('#f-dictation').value);
@@ -623,12 +628,15 @@ $('#cam').onchange=e=>addFiles(e.target.files);
 $('#lib').onchange=e=>addFiles(e.target.files);
 
 /* ---------- edit sheet ---------- */
+function showProcessed(){const v=$('#f-processed').value;$('#f-processed-on').checked=!!v;$('#f-processed-date').textContent=v;}
+$('#f-processed-on').onchange=e=>{$('#f-processed').value=e.target.checked?todayISO():'';showProcessed();};
 function openSheet(it){
   editing=it||null;
   draftPhotos=it?[...(it.photos||[])]:[];
   $('#sheet-title').textContent=viewOnly?'Item':it?'Edit item':'New item';
   $('#f-dictation').value=it?.dictation||'';
   Object.entries(FIELDS).forEach(([k,s])=>{$(s).value=it?(it[k]??''):'';});
+  showProcessed();
   if(!viewOnly&&(!it||numOf(it)==null))$('#f-num').value=nextNum();
   $('#parsed').textContent='';
   $('#delete-btn').hidden=!it;

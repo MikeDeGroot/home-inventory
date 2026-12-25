@@ -48,6 +48,7 @@ Item:
 | `weight` | number \| "" | Pounds. |
 | `value` | number \| "" | Dollars. |
 | `acquired`, `disposed`, `reckoned` | `YYYY-MM-DD` \| "" | Reckoning = date to decide keep or dispose. |
+| `processed` | `YYYY-MM-DD` \| "" | Local date the Processed box was ticked; blank = not processed. |
 | `notes` | string | |
 | `dictation` | string | Raw dictated text, kept for search and re-editing. |
 | `photos` | string[] | JPEG data URLs. |
@@ -57,7 +58,7 @@ Item:
 
 - Sticky header: **list name** as title (tap to rename unless view-only; ellipsis if long; also sets the page title), **Save** button (only when there are unsaved changes), **File** menu, status line, search box, **Filter** toggle.
 - Status line shows: unsaved-changes warning, or "Last saved <when> on <device>"; the current file name; folder being watched; progress messages while reading/combining files.
-- Cards: first photo thumbnail (or "No photo"), **#num badge** (red if the number is duplicated), name, dimensions "W × D × H in", meta line (location · from origin · category · Disposed date · value), "Decide by <date>" (highlighted when due).
+- Cards: first photo thumbnail (or "No photo"), **#num badge** (red if the number is duplicated), name, dimensions "W × D × H in", meta line (location · from origin · category · Disposed date · ✓ Processed date · value), "Decide by <date>" (highlighted when due).
 - Summary line: "N of M items · $total value · <ownership filter>".
 - Floating **+ Add item** button.
 - Empty states for no items / no matches.
@@ -77,7 +78,7 @@ Item:
 - Full-screen sheet with Cancel / Done; Delete (with confirm) when editing.
 - Photos: **Take photo** (camera capture) and **From library** (multiple). Resize longest side to 1600 px, JPEG quality 0.75. Thumbnails grid with × to remove (confirm). Tap a photo for a full-screen viewer with **Copy photo** (PNG to clipboard; fall back to share/download) and Close.
 - **Describe it** textarea for dictation via the keyboard mic; optional in-page **Start dictation** button where Web Speech API exists. Parse ~350 ms after typing stops and show "Filled: …".
-- Fields: Item #, Item, Location, Origin, Category, W/D/H, Weight, Value, Brand/model, Purpose, Acquired, Disposed, Reckoning, Notes. Location/Origin/Category have suggestion lists (values in use + defaults: Great room, Kitchen, Dining, Primary bedroom, Bedroom, Study, Garage, Patio, Storage / Furniture, Electronics, Appliance, Art & decor, Lighting, Rug, Kitchenware, Tools, Outdoor, Other).
+- Fields: Item #, Item, Location, Origin, Category, W/D/H, Weight, Value, Brand/model, Purpose, Acquired, Disposed, Reckoning, Processed (checkbox: ticking stores today's date and shows it beside the box, unticking clears it; disabled in view-only), Notes. Location/Origin/Category have suggestion lists (values in use + defaults: Great room, Kitchen, Dining, Primary bedroom, Bedroom, Study, Garage, Patio, Storage / Furniture, Electronics, Appliance, Art & decor, Lighting, Rug, Kitchenware, Tools, Outdoor, Other).
 - **Item # rules**: new items prefilled with max(num)+1; blank → next free; must be a whole number ≥ 1; must not equal another item's number (alert names the clashing item and suggests the next free number).
 - Per-item **Add reckoning reminder to Calendar** button.
 - Done with no name, photo or dictation discards the new item. Saving sets `updated`.
@@ -125,7 +126,7 @@ From free speech, extract (case-insensitive):
 
 ## 10. Exports (all use the current filtered, sorted list)
 
-- **CSV** `<list name> inventory.csv`: Item #, Item, Location, Origin, Category, Brand/Model, Width, Depth, Height, Weight, Value, Purpose, Acquired, Disposed, Date of reckoning, Notes, Photos (count), Added (date).
+- **CSV** `<list name> inventory.csv`: Item #, Item, Location, Origin, Category, Brand/Model, Width, Depth, Height, Weight, Value, Purpose, Acquired, Disposed, Date of reckoning, Processed, Notes, Photos (count), Added (date).
 - **Print / PDF report** (print stylesheet): list name as title, date, item count, total value, active filters, copyright; table grouped by location with #, photo (+N more), item/brand/origin, category, size, weight, value, dates, purpose/notes; rows don't split across pages.
 - **Calendar (.ics)**: one all-day event per item with an upcoming reckoning date (not disposed), summary "Keep or dispose? #num name", description with location, origin, category, purpose, size, value, acquired, notes; display alarm at 9 am; RFC 5545 escaping and line folding. On mobile open as a data: URL; on computers download.
 
