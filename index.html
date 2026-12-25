@@ -108,6 +108,7 @@ footer{text-align:center;font-size:12px;color:var(--muted);padding:16px 16px 0}
     <select id="f-origin"><option value="">All origins</option></select>
     <select id="f-sort"><option value="room">Sort by room</option><option value="num">Sort by item # (low → high)</option><option value="numdesc" selected>Sort by item # (high → low)</option><option value="origin">Sort by origin</option></select>
     <div class="when"><select id="f-when"><option value="now">Owned now</option><option value="on">Owned on date…</option><option value="all">All, including disposed</option><option value="due">Decision due</option><option value="upcoming">Upcoming decisions</option></select><input id="f-asof" type="date" hidden></div>
+    <select id="f-proc" style="grid-column:1/-1"><option value="">Processed or not</option><option value="no">Not processed</option><option value="yes">Processed</option></select>
     <div class="fit">Fits in (in): <input id="fit-w" inputmode="decimal" placeholder="W"><input id="fit-d" inputmode="decimal" placeholder="D"><input id="fit-h" inputmode="decimal" placeholder="H"></div>
   </div>
 </header>
@@ -203,7 +204,7 @@ let items = [], dirty = false, fileHandle = null, editing = null, draftPhotos = 
 let listName='', listId='', listNameAt='';
 /* ?inv=garage → a separate inventory with its own working copy, name and colour (one Home Screen icon each) */
 const INV=(new URLSearchParams(location.search).get('inv')||'').trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu,'-').replace(/^-+|-+$/g,'').slice(0,40);
-const APP_VERSION='2026-12-25a';
+const APP_VERSION='2026-12-25b';
 const DEFAULT_NAME=INV?INV.replace(/-/g,' ').replace(/^./,c=>c.toUpperCase()):'Home Inventory';
 let ICON_BG='#2f6f5e';
 if(INV){let h=0;for(const c of INV)h=(h*31+c.codePointAt(0))%360;ICON_BG=`hsl(${h} 50% 34%)`;const st=document.createElement('style');st.textContent=`:root{--accent:hsl(${h} 50% 34%)}@media (prefers-color-scheme:dark){:root{--accent:hsl(${h} 45% 62%)}}header{border-bottom:3px solid var(--accent)}`;document.head.appendChild(st);}
@@ -394,14 +395,15 @@ $('#cal-btn').onclick=()=>{
 };
 function todayISO(){const d=new Date(),p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;}
 function asOfLabel(){const w=$('#f-when').value;return w==='all'?'':w==='due'?' · decision due':w==='upcoming'?' · upcoming decisions':(w==='on'&&$('#f-asof').value)?' · owned on '+$('#f-asof').value:' · owned now';}
-function describeFilter(){const p=[];const ow=asOfLabel().replace(' · ','');if(ow)p.push(ow);if($('#f-room').value)p.push($('#f-room').value);if($('#f-cat').value)p.push($('#f-cat').value);if($('#f-origin').value)p.push('from '+$('#f-origin').value);if($('#q').value.trim())p.push('“'+$('#q').value.trim()+'”');return p.length?' · filtered: '+esc(p.join(', ')):'';}
+function procLabel(){return {no:'not processed',yes:'processed'}[$('#f-proc').value]||'';}
+function describeFilter(){const p=[];const ow=asOfLabel().replace(' · ','');if(ow)p.push(ow);if(procLabel())p.push(procLabel());if($('#f-room').value)p.push($('#f-room').value);if($('#f-cat').value)p.push($('#f-cat').value);if($('#f-origin').value)p.push('from '+$('#f-origin').value);if($('#q').value.trim())p.push('“'+$('#q').value.trim()+'”');return p.length?' · filtered: '+esc(p.join(', ')):'';}
 
 /* ---------- list ---------- */
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmt=n=>(n===''||n==null||isNaN(+n))?'':String(Math.round(+n*100)/100);
 const dims=it=>[it.w,it.d,it.h].some(v=>v!==''&&v!=null)?[it.w,it.d,it.h].map(v=>fmt(v)||'–').join(' × '):'';
 function filtered(){
-  const q=$('#q').value.trim().toLowerCase(),room=$('#f-room').value,cat=$('#f-cat').value,origin=$('#f-origin').value,sort=$('#f-sort').value;
+  const q=$('#q').value.trim().toLowerCase(),room=$('#f-room').value,cat=$('#f-cat').value,origin=$('#f-origin').value,sort=$('#f-sort').value,proc=$('#f-proc').value;
   const qn=(q.match(/^(?:#|no\.?\s*|item\s*#?\s*)?(\d+)$/)||[])[1];
   const fw=+$('#fit-w').value||0,fd=+$('#fit-d').value||0,fh=+$('#fit-h').value||0;
   const when=$('#f-when').value,D=(when==='on'&&$('#f-asof').value)?$('#f-asof').value:todayISO();
@@ -409,6 +411,7 @@ function filtered(){
     if(room&&(it.room||'')!==room)return false;
     if(cat&&(it.category||'')!==cat)return false;
     if(origin&&(it.origin||'')!==origin)return false;
+    if(proc&&(proc==='yes')!==!!it.processed)return false;
     if(when==='due'||when==='upcoming'){if(!it.reckoned||(it.disposed&&it.disposed<=D))return false;if(when==='due'&&it.reckoned>D)return false;}
     else if(when!=='all'){if(it.acquired&&it.acquired>D)return false;if(it.disposed&&it.disposed<=D)return false;}
     if(qn){if(numOf(it)!==+qn)return false;}
@@ -437,7 +440,7 @@ function render(){
   showName();refreshLists();
   const list=filtered(),dups=dupNums();
   const total=list.reduce((s,it)=>s+(+it.value||0),0);
-  $('#summary').textContent=items.length?`${list.length} of ${items.length} items${total?` · $${total.toLocaleString()} value`:''}${asOfLabel()}`:'';
+  $('#summary').textContent=items.length?`${list.length} of ${items.length} items${total?` · $${total.toLocaleString()} value`:''}${asOfLabel()}${procLabel()?' · '+procLabel():''}`:'';
   $('#list').innerHTML=list.length?list.map(it=>{
     const p=(it.photos||[])[0];
     const meta=[it.room,it.origin&&'from '+it.origin,it.category,it.disposed&&'Disposed '+it.disposed,it.processed&&'✓ Processed '+it.processed].filter(Boolean).join(' · ');
@@ -509,7 +512,7 @@ function checkWelcome(since){
 }
 $('#due-btn').onclick=()=>{$('#f-when').value='due';$('#f-asof').hidden=true;$('#filters').hidden=false;render();};
 $('#list').addEventListener('click',e=>{const c=e.target.closest('.card');if(c)openSheet(items.find(i=>i.id===c.dataset.id));});
-['#q','#f-room','#f-cat','#f-origin','#f-sort','#fit-w','#fit-d','#fit-h','#f-asof'].forEach(s=>$(s).addEventListener('input',render));
+['#q','#f-room','#f-cat','#f-origin','#f-sort','#f-proc','#fit-w','#fit-d','#fit-h','#f-asof'].forEach(s=>$(s).addEventListener('input',render));
 $('#f-when').addEventListener('change',()=>{$('#f-asof').hidden=$('#f-when').value!=='on';render();});
 $('#filter-btn').onclick=()=>{$('#filters').hidden=!$('#filters').hidden;};
 

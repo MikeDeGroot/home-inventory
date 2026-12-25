@@ -45,7 +45,7 @@ Each data file is one list — e.g. *Home Inventory*, *Books*, *Albums*. Tap the
 
 ### Find things
 - **Search** matches name, location, origin, category, brand, purpose, notes and dictation. Type `#12` or `12` to jump to Item #12.
-- **Filter** by location, origin, category, ownership (owned now / on a date / all / decision due / upcoming decisions) and **Fits in** (W/D/H — items that fit in a space; width and depth may be swapped).
+- **Filter** by location, origin, category, ownership (owned now / on a date / all / decision due / upcoming decisions), processed / not processed, and **Fits in** (W/D/H — items that fit in a space; width and depth may be swapped).
 - **Sort** by location, Item # or origin.
 
 ### Save and sync between devices
@@ -88,6 +88,7 @@ Data file format: see `REQUIREMENTS.md` → *Data model*.
 
 **2026-12-25**
 - **Processed** checkbox on each item: stores the date it was ticked.
+- Filter by processed / not processed.
 
 **2026-12-15**
 - **List name**: rename any time by tapping the title or File → Rename list…; asked for when starting a new inventory. Stored in the data file and used in the page title, file names, CSV, report and calendar files.

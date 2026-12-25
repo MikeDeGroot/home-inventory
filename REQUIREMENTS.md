@@ -59,7 +59,7 @@ Item:
 - Sticky header: **list name** as title (tap to rename unless view-only; ellipsis if long; also sets the page title), **Save** button (only when there are unsaved changes), **File** menu, status line, search box, **Filter** toggle.
 - Status line shows: unsaved-changes warning, or "Last saved <when> on <device>"; the current file name; folder being watched; progress messages while reading/combining files.
 - Cards: first photo thumbnail (or "No photo"), **#num badge** (red if the number is duplicated), name, dimensions "W × D × H in", meta line (location · from origin · category · Disposed date · ✓ Processed date · value), "Decide by <date>" (highlighted when due).
-- Summary line: "N of M items · $total value · <ownership filter>".
+- Summary line: "N of M items · $total value · <ownership filter> · <processed filter>".
 - Floating **+ Add item** button.
 - Empty states for no items / no matches.
 - Copyright footer: "© <current year> Henri De Groot. All rights reserved." (also on the printed report).
@@ -67,7 +67,7 @@ Item:
 ## 5. Search, filter, sort
 
 - Search: all words must match (case-insensitive) across `#num`, name, location, origin, category, brand, purpose, notes, dictation. A query that is just a number (`12`, `#12`, `no 12`, `item 12`) matches exactly that Item #.
-- Filters: Location, Origin, Category (dropdowns built from values in use); ownership: **Owned now** (default), **Owned on date…**, **All including disposed**, **Decision due** (reckoned ≤ today, not disposed), **Upcoming decisions** (has reckoned, not disposed).
+- Filters: Location, Origin, Category (dropdowns built from values in use); ownership: **Owned now** (default), **Owned on date…**, **All including disposed**, **Decision due** (reckoned ≤ today, not disposed), **Upcoming decisions** (has reckoned, not disposed); processed: **Processed or not** (default), **Not processed**, **Processed**.
   - Owned on date D: not (acquired > D) and not (disposed ≤ D). Blank acquired = always owned; blank disposed = still owned.
 - **Fits in** W/D/H: show items with known size where h ≤ H and the footprint fits either way round (w×d or d×w).
 - Sort: by location (default), Item #, or origin; then location, then name. Decision filters sort by reckoning date first.
